@@ -77,16 +77,28 @@ object Planner {
      * و کسانی که حذف شده‌اند پیام «کنسلی» با متن قبلی خودشان می‌گیرند.
      */
     fun correction(oldRing: List<Party>, oldAmount: TransferAmount, newRing: List<Party>, newAmount: TransferAmount, note: String = ""): List<Planned> {
-        val oldPhones = oldRing.filterIndexed { i, _ -> i != Ring.USER_INDEX }.map { it.phone }.toSet()
-        val newPhones = newRing.filterIndexed { i, _ -> i != Ring.USER_INDEX }.map { it.phone }.toSet()
+        fun Party.phoneKey() = Phone.normalize(phone) ?: phone
+
+        val oldByPhone = oldRing.indices.filter { it != Ring.USER_INDEX }.groupBy { oldRing[it].phoneKey() }
+        val newPhoneCounts = newRing.indices.filter { it != Ring.USER_INDEX }
+            .groupingBy { newRing[it].phoneKey() }.eachCount()
+        val matchedOld = BooleanArray(oldRing.size)
         val result = ArrayList<Planned>()
         newRing.forEachIndexed { i, p ->
             val self = i == Ring.USER_INDEX
-            val kind = if (self || p.phone in oldPhones) Kind.CORRECTION else Kind.ORIGINAL
+            val oldIndex = if (self) null else {
+                val phone = p.phoneKey()
+                val candidates = oldByPhone[phone].orEmpty()
+                // شمارهٔ مشترک: هر نام فقط با یک طرف از نسخهٔ قبلی جفت می‌شود.
+                val shared = candidates.size > 1 || newPhoneCounts.getValue(phone) > 1
+                candidates.firstOrNull { !matchedOld[it] && (!shared || oldRing[it].name == p.name) }
+            }
+            if (oldIndex != null) matchedOld[oldIndex] = true
+            val kind = if (self || oldIndex != null) Kind.CORRECTION else Kind.ORIGINAL
             result += Planned(p, self, kind, MessageText.body(kind, Ring.sentence(newRing, i), newAmount, if (kind == Kind.CORRECTION) note else ""), newAmount)
         }
         oldRing.forEachIndexed { i, p ->
-            if (i != Ring.USER_INDEX && p.phone !in newPhones) {
+            if (i != Ring.USER_INDEX && !matchedOld[i]) {
                 result += Planned(p, false, Kind.CANCEL, MessageText.body(Kind.CANCEL, Ring.sentence(oldRing, i), oldAmount, note), oldAmount)
             }
         }
@@ -101,7 +113,6 @@ object Planner {
         val others = ring.filterIndexed { i, _ -> i != Ring.USER_INDEX }
         if (others.any { it.name.isBlank() }) errors += "نام همهٔ طرف‌ها را وارد کنید"
         if (others.any { Phone.normalize(it.phone) == null }) errors += "شمارهٔ همهٔ طرف‌ها باید موبایل معتبر باشد"
-        else if (others.map { Phone.normalize(it.phone) }.toSet().size != others.size) errors += "یک شماره نمی‌تواند دو بار تکرار شود"
         return errors
     }
 }

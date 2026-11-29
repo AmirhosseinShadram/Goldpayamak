@@ -162,10 +162,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---- مخاطبین ----
     fun saveContact(c: ContactEntity?, name: String, phone: String) = guarded {
-        val existing = dao.contactByPhone(phone)
-        if (existing != null && existing.id != c?.id) error("این شماره قبلاً برای «${existing.name}» ذخیره شده است.")
-        if (c == null) dao.insertContactIgnore(ContactEntity(name = name.trim(), phone = phone))
-        else dao.updateContact(c.copy(name = name.trim(), phone = phone))
+        val contact = ContactEntity(id = c?.id ?: 0, name = name.trim(), phone = phone)
+        val saved = if (c == null) dao.insertContactIgnore(contact) != -1L else dao.updateContact(contact) == 1
+        check(saved) { "مخاطب ذخیره نشد. نام و شماره را بررسی کنید؛ ممکن است همین مخاطب قبلاً ذخیره شده باشد." }
     }
 
     fun deleteContact(c: ContactEntity) = guarded { dao.deleteContact(c) }

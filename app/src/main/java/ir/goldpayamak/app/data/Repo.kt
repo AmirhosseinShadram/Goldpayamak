@@ -97,7 +97,7 @@ class Repo(private val ctx: Context) {
         if (parent != null && parent.status == Status.REQ_ACTIVE) {
             dao.setRequestStatus(parent.id, if (kind == Kind.CANCEL) Status.REQ_CANCELLED else Status.REQ_SUPERSEDED)
         }
-        // طرف‌های جدید خودکار در مخاطبین برنامه ذخیره می‌شوند (اگر شمارهٔ تکراری نباشد)
+        // برای هر نام و شماره یک مخاطب ذخیره می‌شود.
         ring.forEachIndexed { i, p ->
             if (i != Ring.USER_INDEX) dao.insertContactIgnore(ContactEntity(name = p.name, phone = p.phone))
         }

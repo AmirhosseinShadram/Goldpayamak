@@ -118,6 +118,36 @@ class CoreTest {
         assertTrue(plan.any { it.isSelf })
     }
 
+    @Test fun sharedPhoneReceivesEachPartyMessage() {
+        val phone = "09111111111"
+        val ring = listOf(Party("A", phone), Party("Me", ""), Party("B", phone))
+        val amount = TransferAmount.Toman(100)
+
+        val original = Planner.original(ring, amount).filterNot { it.isSelf }
+        assertEquals(listOf("A", "B"), original.map { it.party.name })
+        assertTrue(original.all { it.party.phone == phone && it.text.startsWith(it.party.name + "\n") })
+        assertEquals(listOf("A", "B"), Planner.cancel(ring, amount).filterNot { it.isSelf }.map { it.party.name })
+    }
+
+    @Test fun correctionMatchesEachPartyOnSharedPhone() {
+        val phone = "09111111111"
+        val a = Party("A", phone)
+        val b = Party("B", phone)
+        val c = Party("C", phone)
+        val self = Party("Me", "")
+        val old = listOf(a, self, b)
+        val new = listOf(b, self, c)
+        val amount = TransferAmount.Toman(100)
+        val plan = Planner.correction(old, amount, new, amount).filterNot { it.isSelf }
+
+        assertEquals(listOf(b to Kind.CORRECTION, c to Kind.ORIGINAL, a to Kind.CANCEL),
+            plan.map { it.party to it.kind })
+
+        val identical = Planner.correction(listOf(a, self, a), amount,
+            listOf(a, self, Party("Other", "09122222222")), amount)
+        assertEquals(listOf(Kind.CORRECTION, Kind.CANCEL), identical.filter { it.party == a }.map { it.kind })
+    }
+
     @Test fun cancelPlan() {
         val r = listOf(Party("A", "0911"), Party("Me", ""), Party("C", "0913"))
         val plan = Planner.cancel(r, TransferAmount.Toman(5000))
@@ -129,7 +159,7 @@ class CoreTest {
         val ok = listOf(Party("A", "09111111111"), Party("Me", ""), Party("C", "09122222222"))
         assertEquals(emptyList(), Planner.validate(ok))
         val dup = listOf(Party("A", "09111111111"), Party("Me", ""), Party("C", "+989111111111"))
-        assertTrue(Planner.validate(dup).isNotEmpty())
+        assertEquals(emptyList(), Planner.validate(dup))
         assertTrue(Planner.validate(listOf(Party("A", "09111111111"), Party("Me", ""))).isNotEmpty())
     }
 

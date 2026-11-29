@@ -19,7 +19,7 @@ object Status {
     const val REQ_RECORD = "RECORD" // خود ردیف اصلاحیه/کنسلی
 }
 
-@Entity(tableName = "contacts", indices = [Index("phone", unique = true)])
+@Entity(tableName = "contacts", indices = [Index(value = ["phone", "name"], unique = true)])
 data class ContactEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -101,14 +101,11 @@ interface AppDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertContactIgnore(c: ContactEntity): Long
 
-    @Update
-    suspend fun updateContact(c: ContactEntity)
+    @Update(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun updateContact(c: ContactEntity): Int
 
     @Delete
     suspend fun deleteContact(c: ContactEntity)
-
-    @Query("SELECT * FROM contacts WHERE phone = :phone LIMIT 1")
-    suspend fun contactByPhone(phone: String): ContactEntity?
 
     // درخواست‌ها
     @Insert
@@ -271,9 +268,16 @@ private val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
     }
 }
 
+private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX index_contacts_phone")
+        db.execSQL("CREATE UNIQUE INDEX index_contacts_phone_name ON contacts (phone, name)")
+    }
+}
+
 @Database(
     entities = [ContactEntity::class, RequestEntity::class, PartyEntity::class, MessageEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
@@ -283,7 +287,7 @@ abstract class AppDb : RoomDatabase() {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "goldpayamak.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build().also { inst = it }
         }
     }
