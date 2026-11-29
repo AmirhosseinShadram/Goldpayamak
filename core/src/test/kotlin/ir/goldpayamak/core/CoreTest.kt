@@ -135,10 +135,10 @@ class CoreTest {
 
     @Test fun goldMessages() {
         val a = GoldData(Party("سینا", "09111111111"), GoldSide.SELL, 600000, 10000000)
-        assertEquals("بابت امیر فروختم به سینا ۶۰۰,۰۰۰ تومان در فی طلایی ۱۰,۰۰۰,۰۰۰ تومان", Gold.sentence("امیر", a))
+        assertEquals("بابت امیر فروختم به سینا ۶۰۰,۰۰۰ تومان در فی طلایی ۱۰,۰۰۰,۰۰۰ تومان", Gold.original("امیر", a).single().text)
         val b = a.copy(side = GoldSide.BUY, amount = 700000)
-        assertEquals("بابت امیر خریدم به سینا ۷۰۰,۰۰۰ تومان در فی طلایی ۱۰,۰۰۰,۰۰۰ تومان", Gold.sentence("امیر", b))
-        assertEquals("❗❗ اصلاحیه\nبابت امیر خریدم به سینا ۷۰۰,۰۰۰ تومان در فی طلایی ۱۰,۰۰۰,۰۰۰ تومان\n\nتوضیحات : مبلغ عوض شد",
+        assertEquals("بابت امیر خریدم از سینا ۷۰۰,۰۰۰ تومان در فی طلایی ۱۰,۰۰۰,۰۰۰ تومان", Gold.original("امیر", b).single().text)
+        assertEquals("❗❗ اصلاحیه\nبابت امیر خریدم از سینا ۷۰۰,۰۰۰ تومان در فی طلایی ۱۰,۰۰۰,۰۰۰ تومان\n\nتوضیحات : مبلغ عوض شد",
             Gold.correction("امیر", b, "مبلغ عوض شد").single().text)
         val c = Gold.cancel("امیر", a).single()
         assertEquals(Kind.CANCEL, c.kind)

@@ -1,17 +1,21 @@
 package ir.goldpayamak.core
 
-enum class GoldSide(val word: String) { SELL("فروختم"), BUY("خریدم") }
+enum class GoldSide(val word: String, val preposition: String) {
+    SELL("فروختم", "به"),
+    BUY("خریدم", "از"),
+}
 
 /** درخواست «طلایی»: پیامک به یک نفر. مبلغ و فی طلایی هر دو قیمت‌اند (سه رقم سه رقم جدا می‌شوند). */
 data class GoldData(val party: Party, val side: GoldSide, val amount: Long, val rate: Long)
 
 object Gold {
-    // قالب ثابت: «بابت {نام کاربر} {فروختم|خریدم} به {نام گیرنده} {مبلغ} در فی طلایی {فی}»
-    const val TEMPLATE = "بابت {user} {side} به {to} {amount} در فی طلایی {rate}"
+    // قالب ثابت: «بابت {نام کاربر} {فروختم به|خریدم از} {نام گیرنده} {مبلغ} در فی طلایی {فی}»
+    const val TEMPLATE = "بابت {user} {side} {preposition} {to} {amount} در فی طلایی {rate}"
 
     fun sentence(userName: String, d: GoldData): String = TEMPLATE
         .replace("{user}", userName)
         .replace("{side}", d.side.word)
+        .replace("{preposition}", d.side.preposition)
         .replace("{to}", d.party.name)
         .replace("{amount}", Price.formatToman(d.amount))
         .replace("{rate}", Price.formatToman(d.rate))
