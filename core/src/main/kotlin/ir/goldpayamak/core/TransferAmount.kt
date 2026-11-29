@@ -9,7 +9,8 @@ sealed interface TransferAmount {
 
     @ConsistentCopyVisibility
     data class GoldGrams private constructor(val value: String) : TransferAmount {
-        override fun format() = Digits.toPersian(value.replace('.', '٫')) + " گرم طلا"
+        internal fun formatNumber() = Digits.toPersian(value.replace('.', '٫'))
+        override fun format() = formatNumber() + " گرم طلا"
 
         companion object {
             private val decimal = Regex("""(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)""")

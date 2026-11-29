@@ -40,22 +40,41 @@ object MessageText {
     const val NOTE_LABEL = "توضیحات : "
     const val CANCEL_PREFIX = "\u274C\u274C کنسلی" // ❌❌
 
+    private const val TRANSFER_CORRECTION_PREFIX = "حواله زیر اصلاح شد \u26A0\uFE0F"
     private const val TRANSFER_CANCEL_PREFIX = "حواله زیر کنسل شد \u274C\uFE0F"
 
     /**
      * پیشوند اصلاحیه یا کنسلی، نام در خط جدا، جملهٔ حواله، یک خط خالی،
      * توضیحات اختیاری و سپس مقدار حواله با واحد آن
      */
-    fun body(kind: Kind, sentence: String, amount: TransferAmount, note: String = ""): String = buildString {
-        appendPrefix(kind, TRANSFER_CANCEL_PREFIX)
+    fun body(
+        kind: Kind,
+        sentence: String,
+        amount: TransferAmount,
+        note: String = "",
+        amountChanged: Boolean = false,
+    ): String = buildString {
+        appendPrefix(kind, TRANSFER_CANCEL_PREFIX, TRANSFER_CORRECTION_PREFIX)
         append(sentence).append("\n\n")
         if (kind != Kind.ORIGINAL && note.isNotBlank()) append(NOTE_LABEL).append(note.trim()).append('\n')
-        append(amount.format())
+        if (kind == Kind.CORRECTION && amountChanged) {
+            val correctedAmount = when (amount) {
+                is TransferAmount.Toman -> "مبلغ صحیح : ${Price.format(amount.value)}"
+                is TransferAmount.GoldGrams -> "گرم صحیح : ${amount.formatNumber()}"
+            }
+            append(correctedAmount).append(" \u2705\uFE0F")
+        } else {
+            append(amount.format())
+        }
     }
 
-    internal fun StringBuilder.appendPrefix(kind: Kind, cancelPrefix: String = CANCEL_PREFIX) {
+    internal fun StringBuilder.appendPrefix(
+        kind: Kind,
+        cancelPrefix: String = CANCEL_PREFIX,
+        correctionPrefix: String = CORRECTION_PREFIX,
+    ) {
         when (kind) {
-            Kind.CORRECTION -> append(CORRECTION_PREFIX).append('\n')
+            Kind.CORRECTION -> append(correctionPrefix).append('\n')
             Kind.CANCEL -> append(cancelPrefix).append('\n')
             Kind.ORIGINAL -> return
         }
@@ -97,7 +116,11 @@ object Planner {
             }
             if (oldIndex != null) matchedOld[oldIndex] = true
             val kind = if (self || oldIndex != null) Kind.CORRECTION else Kind.ORIGINAL
-            result += Planned(p, self, kind, MessageText.body(kind, Ring.sentence(newRing, i), newAmount, if (kind == Kind.CORRECTION) note else ""), newAmount)
+            val message = MessageText.body(
+                kind, Ring.sentence(newRing, i), newAmount, note,
+                amountChanged = oldAmount != newAmount,
+            )
+            result += Planned(p, self, kind, message, newAmount)
         }
         oldRing.forEachIndexed { i, p ->
             if (i != Ring.USER_INDEX && !matchedOld[i]) {

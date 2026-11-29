@@ -37,8 +37,8 @@ class CoreTest {
 
     @Test fun bodyLayout() {
         assertEquals("جمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.ORIGINAL, "جمله", TransferAmount.Toman(120000)))
-        assertEquals("❗❗ اصلاحیه\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000)))
-        assertEquals("❗❗ اصلاحیه\nجمله\n\nتوضیحات : قیمت عوض شد\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000), "  قیمت عوض شد "))
+        assertEquals("حواله زیر اصلاح شد ⚠️\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000)))
+        assertEquals("حواله زیر اصلاح شد ⚠️\nجمله\n\nتوضیحات : قیمت عوض شد\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000), "  قیمت عوض شد "))
         assertEquals("حواله زیر کنسل شد ❌️\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CANCEL, "جمله", TransferAmount.Toman(120000), " "))
         assertEquals("جمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.ORIGINAL, "جمله", TransferAmount.Toman(120000), "نباید بیاید"))
     }
@@ -208,6 +208,18 @@ class TransferAmountTest {
         }
     }
 
+    @Test fun correctionShowsCorrectedWeightOnlyWhenAmountChanges() {
+        val originalRing = listOf(Party("الف", "09111111111"), Party("من", ""), Party("ب", "09222222222"))
+        val renamedRing = originalRing.toMutableList().apply { this[2] = this[2].copy(name = "ج") }
+        val original = requireNotNull(TransferAmount.GoldGrams.parse("0.125"))
+        val revised = requireNotNull(TransferAmount.GoldGrams.parse("0.250"))
+        val changed = Planner.correction(originalRing, original, originalRing, revised, "اصلاح وزن").first().text
+        assertEquals("حواله زیر اصلاح شد ⚠️\nالف\nاز ب بگیر بده به من\n\nتوضیحات : اصلاح وزن\nگرم صحیح : ۰٫۲۵ ✅️", changed)
+
+        val unchanged = Planner.correction(originalRing, original, renamedRing, original).first().text
+        assertEquals("حواله زیر اصلاح شد ⚠️\nالف\nاز ج بگیر بده به من\n\n۰٫۱۲۵ گرم طلا", unchanged)
+    }
+
     @Test fun correctionUsesPreviousAmountOnlyForRemovedRecipient() {
         val first = Party("الف", "09111111111")
         val self = Party("من", "")
@@ -221,7 +233,9 @@ class TransferAmountTest {
         assertEquals("الف\nاز ب بگیر بده به من\n\n۰٫۱۲۵ گرم طلا", Planner.original(oldRing, gold).first().text)
         assertEquals("حواله زیر کنسل شد ❌️\nالف\nاز ب بگیر بده به من\n\n۰٫۱۲۵ گرم طلا",
             Planner.cancel(oldRing, gold).first().text)
-        assertTrue(plan.filter { it.party != removed }.all { it.transferAmount == toman && it.text.endsWith("۵,۰۰۰ تومان") })
+        assertTrue(plan.filter { it.party != removed }.all { it.transferAmount == toman })
+        assertTrue(plan.filter { it.kind == Kind.CORRECTION }.all { it.text.endsWith("مبلغ صحیح : ۵,۰۰۰ ✅️") })
+        assertTrue(plan.single { it.party == added }.text.endsWith("۵,۰۰۰ تومان"))
         val cancellation = plan.single { it.party == removed }
         assertEquals(Kind.CANCEL, cancellation.kind)
         assertEquals(gold, cancellation.transferAmount)
