@@ -39,7 +39,7 @@ class CoreTest {
         assertEquals("جمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.ORIGINAL, "جمله", TransferAmount.Toman(120000)))
         assertEquals("❗❗ اصلاحیه\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000)))
         assertEquals("❗❗ اصلاحیه\nجمله\n\nتوضیحات : قیمت عوض شد\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000), "  قیمت عوض شد "))
-        assertEquals("❌❌ کنسلی\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CANCEL, "جمله", TransferAmount.Toman(120000), " "))
+        assertEquals("حواله زیر کنسل شد ❌️\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CANCEL, "جمله", TransferAmount.Toman(120000), " "))
         assertEquals("جمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.ORIGINAL, "جمله", TransferAmount.Toman(120000), "نباید بیاید"))
     }
 
@@ -112,7 +112,7 @@ class CoreTest {
         assertTrue(cancel.text.contains("ببخشید"))
         assertTrue(plan.filter { it.kind == Kind.CORRECTION }.all { it.text.contains("ببخشید") })
         assertTrue(plan.filter { it.kind == Kind.ORIGINAL }.none { it.text.contains("ببخشید") })
-        assertTrue(cancel.text.startsWith("❌❌ کنسلی\nD\nاز C بگیر"))
+        assertTrue(cancel.text.startsWith("حواله زیر کنسل شد ❌️\nD\nاز C بگیر"))
         assertTrue(cancel.text.endsWith("\n\nتوضیحات : ببخشید\n۱۰۰ تومان"))
         assertEquals(5, plan.size) // ۴ نفر جدید (شامل خود کاربر) + ۱ لغو
         assertTrue(plan.any { it.isSelf })
@@ -219,7 +219,8 @@ class TransferAmountTest {
         val toman = TransferAmount.Toman(5000)
         val plan = Planner.correction(oldRing, gold, newRing, toman)
         assertEquals("الف\nاز ب بگیر بده به من\n\n۰٫۱۲۵ گرم طلا", Planner.original(oldRing, gold).first().text)
-        assertTrue(Planner.cancel(oldRing, gold).all { it.text.endsWith("۰٫۱۲۵ گرم طلا") })
+        assertEquals("حواله زیر کنسل شد ❌️\nالف\nاز ب بگیر بده به من\n\n۰٫۱۲۵ گرم طلا",
+            Planner.cancel(oldRing, gold).first().text)
         assertTrue(plan.filter { it.party != removed }.all { it.transferAmount == toman && it.text.endsWith("۵,۰۰۰ تومان") })
         val cancellation = plan.single { it.party == removed }
         assertEquals(Kind.CANCEL, cancellation.kind)

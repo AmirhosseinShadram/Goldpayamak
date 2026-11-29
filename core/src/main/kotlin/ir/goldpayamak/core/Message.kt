@@ -40,21 +40,23 @@ object MessageText {
     const val NOTE_LABEL = "توضیحات : "
     const val CANCEL_PREFIX = "\u274C\u274C کنسلی" // ❌❌
 
+    private const val TRANSFER_CANCEL_PREFIX = "حواله زیر کنسل شد \u274C\uFE0F"
+
     /**
      * پیشوند اصلاحیه یا کنسلی، نام در خط جدا، جملهٔ حواله، یک خط خالی،
      * توضیحات اختیاری و سپس مقدار حواله با واحد آن
      */
     fun body(kind: Kind, sentence: String, amount: TransferAmount, note: String = ""): String = buildString {
-        appendPrefix(kind)
+        appendPrefix(kind, TRANSFER_CANCEL_PREFIX)
         append(sentence).append("\n\n")
         if (kind != Kind.ORIGINAL && note.isNotBlank()) append(NOTE_LABEL).append(note.trim()).append('\n')
         append(amount.format())
     }
 
-    internal fun StringBuilder.appendPrefix(kind: Kind) {
+    internal fun StringBuilder.appendPrefix(kind: Kind, cancelPrefix: String = CANCEL_PREFIX) {
         when (kind) {
             Kind.CORRECTION -> append(CORRECTION_PREFIX).append('\n')
-            Kind.CANCEL -> append(CANCEL_PREFIX).append('\n')
+            Kind.CANCEL -> append(cancelPrefix).append('\n')
             Kind.ORIGINAL -> return
         }
     }
