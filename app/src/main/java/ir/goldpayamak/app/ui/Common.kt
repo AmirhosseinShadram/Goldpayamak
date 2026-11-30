@@ -11,6 +11,10 @@ import ir.goldpayamak.app.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import ir.goldpayamak.app.data.RequestEntity
 import androidx.compose.ui.unit.dp
@@ -142,21 +146,38 @@ fun ActionDialog(a: RequestEntity, msgs: List<MessageEntity>, onDismiss: () -> U
 @Composable
 fun SenderNameField(vm: AppViewModel, name: String, onNameChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf(false) }
     var showLicense by remember { mutableStateOf(false) }
     val names = vm.senderNames
     Column {
-        OutlinedTextField(
-            value = name,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("نام شما در پیامک") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(onClick = {
-            if (vm.canUseMultipleSenderNames) editing = true else showLicense = true
-        }) { Text("ویرایش نام") }
+        if (vm.canUseMultipleSenderNames) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = onNameChange,
+                label = { Text("نام شما در پیامک") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Box(
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = "درخواست لایسنس چند نام") { showLicense = true }
+                    .semantics { contentDescription = "نام شما در پیامک: $name" },
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {},
+                    enabled = false,
+                    label = { Text("نام شما در پیامک") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                        disabledBorderColor = MaterialTheme.colorScheme.outline,
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
+        }
         Box {
             TextButton(onClick = {
                 if (vm.canUseMultipleSenderNames) expanded = true else showLicense = true
@@ -182,23 +203,6 @@ fun SenderNameField(vm: AppViewModel, name: String, onNameChange: (String) -> Un
                 }
             }
         }
-    }
-    if (editing) {
-        var draft by remember(name) { mutableStateOf(name) }
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text("ویرایش نام") },
-            text = {
-                OutlinedTextField(draft, { draft = it }, label = { Text("نام شما در پیامک") }, singleLine = true)
-            },
-            confirmButton = {
-                TextButton(enabled = draft.isNotBlank(), onClick = {
-                    onNameChange(draft.trim())
-                    editing = false
-                }) { Text("تأیید") }
-            },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("انصراف") } },
-        )
     }
     if (showLicense) MultipleNamesLicenseDialog(vm) { showLicense = false }
 }
