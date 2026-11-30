@@ -9,7 +9,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,11 +23,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,12 +54,26 @@ class IssuerActivity : ComponentActivity() {
         val store = IssuerStore(applicationContext)
         val portableIssuer = PortableIssuer(applicationContext)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(
-                primary = Color(0xFF775814),
-                primaryContainer = Color(0xFFF6EACD),
-                surface = Color(0xFFFAF8F2),
-                background = Color(0xFFFAF8F2),
-            )) {
+            MaterialTheme(
+                colorScheme = lightColorScheme(
+                    primary = Color(0xFF6C501A),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFF5E8CA),
+                    onPrimaryContainer = Color(0xFF35290D),
+                    secondaryContainer = Color(0xFFF0E5CE),
+                    onSecondaryContainer = Color(0xFF382E1C),
+                    surface = Color(0xFFFFFCF7),
+                    surfaceContainer = Color(0xFFF5F0E7),
+                    surfaceContainerLow = Color(0xFFF9F5EE),
+                    background = Color(0xFFF9F5EE),
+                    onSurface = Color(0xFF242118),
+                    onSurfaceVariant = Color(0xFF625B4E),
+                    outline = Color(0xFF827967),
+                    outlineVariant = Color(0xFFDED4C3),
+                    error = Color(0xFF9C3028),
+                ),
+                shapes = Shapes(medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp)),
+            ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     IssuerScreen(store, portableIssuer)
                 }
@@ -259,26 +282,47 @@ private fun IssuerScreen(store: IssuerStore, portableIssuer: PortableIssuer) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column {
-                TopAppBar(title = { Text("صدور لایسنس گلدپیامک") })
-                TabRow(selectedTabIndex = page.ordinal) {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Image(painterResource(R.drawable.issuer_gold_bars), null, Modifier.size(34.dp))
+                            Text("صدور لایسنس گلدپیامک", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        bottomBar = {
+            Surface(shadowElevation = 3.dp) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     Page.entries.forEach { tab ->
-                        Tab(
+                        NavigationBarItem(
                             selected = tab == page, enabled = !busy,
                             onClick = { page = tab; feedback = null },
-                            text = { Text(tab.title) },
+                            icon = {
+                                val icon = when (tab) {
+                                    Page.ISSUE -> Icons.Default.Add
+                                    Page.HISTORY -> Icons.Default.List
+                                    Page.KEY -> Icons.Default.Lock
+                                }
+                                Icon(icon, contentDescription = null)
+                            },
+                            label = { Text(tab.title) },
                         )
                     }
                 }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },
     ) { padding ->
         key(page) {
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 feedback?.let { message ->
@@ -287,13 +331,24 @@ private fun IssuerScreen(store: IssuerStore, portableIssuer: PortableIssuer) {
                 when (page) {
                     Page.ISSUE -> {
                         item {
-                            ElevatedCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
+                            Text("صدور لایسنس", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Row(
+                                    Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Default.Lock, contentDescription = null, Modifier.size(18.dp))
                                     Text(when {
                                         unlockedKey != null -> "کلید آمادهٔ صدور"
                                         hasKey -> "کلید قفل است"
                                         else -> "کلید خصوصی وارد نشده"
-                                    }, style = MaterialTheme.typography.titleMedium)
+                                    }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                     if (unlockedKey == null) {
                                         TextButton(enabled = !busy, onClick = {
                                             if (hasKey) passwordAction = PasswordAction.OPEN_KEY else page = Page.KEY
@@ -364,6 +419,7 @@ private fun IssuerScreen(store: IssuerStore, portableIssuer: PortableIssuer) {
                         }
                     }
                     Page.HISTORY -> {
+                        item { Text("سوابق صدور", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) }
                         item {
                             OutlinedTextField(
                                 query, { query = it }, singleLine = true,
@@ -400,6 +456,7 @@ private fun IssuerScreen(store: IssuerStore, portableIssuer: PortableIssuer) {
                         }
                     }
                     Page.KEY -> {
+                        item { Text("مدیریت کلید", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) }
                         item {
                             Text(
                                 when {
@@ -442,10 +499,16 @@ private fun LicenseRecord(
     onDelete: (() -> Unit)? = null,
 ) {
     val latinText = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr)
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    OutlinedCard(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(entry.name, style = MaterialTheme.typography.titleMedium)
-            Text(entry.type.label, color = MaterialTheme.colorScheme.primary)
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(entry.type.label, Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium)
+            }
             Text("${Jalali.fromMillis(entry.issuedAt).format()}  ${Jalali.timeOf(entry.issuedAt)}",
                 style = MaterialTheme.typography.bodySmall)
             Text(entry.request, style = latinText)
