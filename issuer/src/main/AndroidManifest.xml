@@ -3,7 +3,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="صدور لایسنس گلدپیامک"
+        android:label="صدور لایسنس گلدپیامک و افزونه"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".IssuerActivity" android:exported="true" android:windowSoftInputMode="adjustResize">

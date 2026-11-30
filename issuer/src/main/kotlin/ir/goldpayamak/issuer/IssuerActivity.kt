@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ir.goldpayamak.core.Jalali
+import ir.goldpayamak.core.LicenseType
 import ir.goldpayamak.core.OfflineLicense
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +61,7 @@ private fun IssuerScreen(
     portableIssuer: PortableIssuer,
     writePublicKey: (android.net.Uri, String) -> Unit,
 ) {
+    var licenseType by rememberSaveable { mutableStateOf(LicenseType.APP) }
     var name by rememberSaveable { mutableStateOf("") }
     var request by rememberSaveable { mutableStateOf("") }
     var entries by remember { mutableStateOf(emptyList<IssuedLicense>()) }
@@ -76,9 +78,12 @@ private fun IssuerScreen(
     val clipboard = LocalClipboardManager.current
     val latinText = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr)
 
+    fun codeLabel(code: String) =
+        if (code.startsWith(LicenseType.MULTIPLE_NAMES.codePrefix)) "افزونهٔ چند نام فرستنده" else "فعال‌سازی برنامه"
+
     fun copy(code: String) {
         clipboard.setText(AnnotatedString(code))
-        feedback = "کد فعال‌سازی کپی شد."
+        feedback = "کد لایسنس کپی شد."
     }
 
     LaunchedEffect(store) {
@@ -205,20 +210,40 @@ private fun IssuerScreen(
                 )
             }
             item {
+                Text("نوع لایسنس")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = licenseType == LicenseType.APP,
+                        onClick = { licenseType = LicenseType.APP },
+                        label = { Text("فعال‌سازی برنامه") },
+                    )
+                    FilterChip(
+                        selected = licenseType == LicenseType.MULTIPLE_NAMES,
+                        onClick = { licenseType = LicenseType.MULTIPLE_NAMES },
+                        label = { Text("افزونهٔ چند نام") },
+                    )
+                }
+                if (licenseType == LicenseType.MULTIPLE_NAMES && !hasPortableKey) {
+                    Text("برای کاربران نسخهٔ فعلی، همان کلید خصوصی رمزدار قبلی را وارد کنید.")
+                }
+            }
+            item {
                 Button(
-                    enabled = !busy && canIssue && name.isNotBlank() && OfflineLicense.isRequestCode(request.trim()),
+                    enabled = !busy && canIssue && name.isNotBlank()
+                        && (licenseType == LicenseType.APP || hasPortableKey) && OfflineLicense.isRequestCode(request.trim()),
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         val customer = name.trim()
                         val deviceRequest = request.trim()
                         val key = unlockedIssuer?.privateKey
+                        val type = licenseType
                         busy = true
                         feedback = null
                         scope.launch {
                             try {
                                 val issued = withContext(Dispatchers.IO) {
-                                    val code = if (key == null) DeviceIssuer.issue(deviceRequest)
-                                        else OfflineLicense.sign(key, deviceRequest)
+                                    val code = if (key == null) DeviceIssuer.issue(deviceRequest, type)
+                                        else OfflineLicense.sign(key, deviceRequest, type)
                                     store.record(customer, deviceRequest, code)
                                 }
                                 entries = listOf(issued) + entries
@@ -241,9 +266,10 @@ private fun IssuerScreen(
                 item {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("کد فعال‌سازی ${issued.name}", style = MaterialTheme.typography.titleMedium)
+                            Text(issued.name, style = MaterialTheme.typography.titleMedium)
+                            Text(codeLabel(issued.code))
                             SelectionContainer { Text(issued.code, style = latinText) }
-                            TextButton(onClick = { copy(issued.code) }) { Text("کپی کد فعال‌سازی") }
+                            TextButton(onClick = { copy(issued.code) }) { Text("کپی کد لایسنس") }
                         }
                     }
                 }
@@ -254,6 +280,7 @@ private fun IssuerScreen(
                 OutlinedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                        Text(codeLabel(entry.code))
                         Text("${Jalali.fromMillis(entry.issuedAt).format()}  ${Jalali.timeOf(entry.issuedAt)}")
                         Text(entry.request, style = latinText)
                         TextButton(onClick = { copy(entry.code) }) { Text("کپی لایسنس") }

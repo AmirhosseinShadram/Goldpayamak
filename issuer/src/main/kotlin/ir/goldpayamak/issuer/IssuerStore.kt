@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import ir.goldpayamak.core.LicenseType
 import ir.goldpayamak.core.OfflineLicense
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -84,6 +85,6 @@ internal object DeviceIssuer {
     fun publicKey(): String =
         Base64.getEncoder().encodeToString(signingKey().certificate.publicKey.encoded)
 
-    fun issue(request: String): String =
-        OfflineLicense.sign(signingKey().privateKey, request)
+    fun issue(request: String, type: LicenseType): String =
+        OfflineLicense.sign(signingKey().privateKey, request, type)
 }
