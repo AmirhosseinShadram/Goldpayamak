@@ -1,21 +1,30 @@
 package ir.goldpayamak.app.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ir.goldpayamak.app.AppViewModel
 import ir.goldpayamak.app.BuildConfig
+import ir.goldpayamak.app.R
 import ir.goldpayamak.app.data.ActivationResult
 import ir.goldpayamak.core.Digits
 
@@ -29,12 +38,28 @@ private fun cleanCode(s: String) = Digits.toLatin(s).filter { it in '0'..'9' }.t
 fun AuthScreen(vm: AppViewModel) {
     Scaffold(
         topBar = {
-            Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp)) {
-                SupportCallButton(Modifier.align(Alignment.CenterEnd))
+            if (BuildConfig.OFFLINE_LICENSE) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(painterResource(R.drawable.gold_bars), contentDescription = null, modifier = Modifier.size(44.dp))
+                    SupportCallButton(label = "پشتیبانی", showIconWithLabel = true)
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp)) {
+                    SupportCallButton(Modifier.align(Alignment.CenterEnd))
+                }
             }
         },
     ) { insets ->
-        ActivationForm(vm, Modifier.padding(insets))
+        val content = Modifier.padding(insets).consumeWindowInsets(insets)
+        if (BuildConfig.OFFLINE_LICENSE) {
+            OfflineActivationForm(vm, content.imePadding())
+        } else {
+            ActivationForm(vm, content)
+        }
     }
 }
 
@@ -52,10 +77,6 @@ private fun ActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
             "برای دریافت کد فعال‌سازی یا راهنمایی، روی آیکن پشتیبانی بزنید.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        if (BuildConfig.OFFLINE_LICENSE) {
-            OfflineActivationForm(vm)
-            return@Column
-        }
         if (BuildConfig.DEMO) {
             Text("نسخهٔ دمو", style = MaterialTheme.typography.headlineMedium)
             Text("این نسخه فقط برای آزمایش است و کد فعال‌سازی نمی‌خواهد. پیامک‌ها واقعاً ارسال می‌شوند؛ برای تست از شماره‌های خودتان استفاده کنید.")
@@ -98,46 +119,113 @@ private fun ActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
 
 
 @Composable
-private fun OfflineActivationForm(vm: AppViewModel) {
-    var name by remember { mutableStateOf(vm.displayName) }
-    var license by remember { mutableStateOf("") }
-    var invalid by remember { mutableStateOf(false) }
+private fun OfflineActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
+    var name by rememberSaveable { mutableStateOf(vm.displayName) }
+    var license by rememberSaveable { mutableStateOf("") }
+    var invalid by rememberSaveable { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    var shareUnavailable by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val request = vm.offlineRequestCode
+    val ready = name.isNotBlank() && license.isNotBlank()
 
-    Text("فعال‌سازی آفلاین", style = MaterialTheme.typography.headlineMedium)
-    if (request == null) {
-        Text("شناسهٔ دستگاه در دسترس نیست.", color = MaterialTheme.colorScheme.error)
-        return
+    fun activate() {
+        if (ready) invalid = !vm.activateOffline(name.trim(), license.trim())
     }
-    Text("کد درخواست این گوشی را برای پشتیبانی بفرستید و کد فعال‌سازی دریافتی را وارد کنید.")
-    OutlinedTextField(
-        value = request,
-        onValueChange = {},
-        readOnly = true,
-        singleLine = true,
-        label = { Text("کد درخواست") },
-        textStyle = TextStyle(textDirection = TextDirection.Ltr),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    TextButton(onClick = { clipboard.setText(AnnotatedString(request)) }) { Text("کپی کد درخواست") }
-    OutlinedTextField(name, { name = it }, label = { Text("نام شما") },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(
-        value = license,
-        onValueChange = { license = it.take(128); invalid = false },
-        label = { Text("کد فعال‌سازی") },
-        singleLine = true,
-        isError = invalid,
-        textStyle = TextStyle(textDirection = TextDirection.Ltr),
-        modifier = Modifier.fillMaxWidth(),
-    )
-    if (invalid) Text("کد فعال‌سازی برای این گوشی معتبر نیست.", color = MaterialTheme.colorScheme.error)
-    Button(
-        modifier = Modifier.fillMaxWidth(),
-        enabled = name.isNotBlank() && license.isNotBlank(),
-        onClick = { invalid = !vm.activateOffline(name, license) },
-    ) { Text("فعال‌سازی") }
+
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("فعال‌سازی گلدپیامک", style = MaterialTheme.typography.headlineMedium)
+            if (request == null) {
+                Text("شناسهٔ دستگاه در دسترس نیست. برای راهنمایی با پشتیبانی تماس بگیرید.",
+                    color = MaterialTheme.colorScheme.error)
+                return@Column
+            }
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("۱. دریافت کد فعال‌سازی", style = MaterialTheme.typography.titleMedium)
+                    Text("کد درخواست این گوشی را برای پشتیبانی بفرستید.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        request, {}, readOnly = true, singleLine = true,
+                        label = { Text("کد درخواست این گوشی") },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                        trailingIcon = {
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(request))
+                                copied = true
+                            }) { Text(if (copied) "کپی شد" else "کپی") }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        onClick = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, request)
+                            }
+                            try {
+                                context.startActivity(Intent.createChooser(share, "اشتراک‌گذاری کد درخواست"))
+                            } catch (_: ActivityNotFoundException) {
+                                shareUnavailable = true
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.Start),
+                    ) { Text("اشتراک‌گذاری کد درخواست") }
+                    if (shareUnavailable) {
+                        Text("کد را کپی کنید و در پیام‌رسان بفرستید.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("۲. ورود به گلدپیامک", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    name, { name = it }, label = { Text("نام شما در پیامک") },
+                    supportingText = { Text("این نام در پیامک‌های حواله نمایش داده می‌شود.") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = license,
+                    onValueChange = { license = it; invalid = false },
+                    label = { Text("کد فعال‌سازی دریافتی") },
+                    singleLine = true,
+                    isError = invalid,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                    trailingIcon = {
+                        TextButton(onClick = {
+                            clipboard.getText()?.text?.let {
+                                license = it.trim()
+                                invalid = false
+                            }
+                        }) { Text("چسباندن") }
+                    },
+                    supportingText = if (invalid) {
+                        { Text("کد معتبر نیست. مطمئن شوید کد کامل را وارد کرده‌اید و برای همین گوشی صادر شده.") }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { activate() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = ready, onClick = ::activate) {
+                    Text("فعال‌سازی و ورود")
+                }
+                Text(
+                    "با داشتن کد، فعال‌سازی به اینترنت نیاز ندارد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 

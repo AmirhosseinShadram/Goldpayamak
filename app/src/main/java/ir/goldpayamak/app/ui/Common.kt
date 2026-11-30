@@ -284,7 +284,11 @@ fun MessagePreviewDialog(plan: List<Planned>, onDismiss: () -> Unit, onSend: () 
 private const val SUPPORT_PHONE = "09123399729"
 
 @Composable
-fun SupportCallButton(modifier: Modifier = Modifier, label: String? = null) {
+fun SupportCallButton(
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    showIconWithLabel: Boolean = false,
+) {
     val context = LocalContext.current
     var dialerUnavailable by remember { mutableStateOf(false) }
 
@@ -300,7 +304,13 @@ fun SupportCallButton(modifier: Modifier = Modifier, label: String? = null) {
             Icon(painterResource(R.drawable.ic_support_headset), contentDescription = "تماس با پشتیبانی")
         }
     } else {
-        OutlinedButton(modifier = modifier, onClick = dial) { Text(label) }
+        OutlinedButton(modifier = modifier, onClick = dial) {
+            if (showIconWithLabel) {
+                Icon(painterResource(R.drawable.ic_support_headset), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(label)
+        }
     }
     if (dialerUnavailable) {
         AlertDialog(
