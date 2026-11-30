@@ -4,13 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import ir.goldpayamak.core.LicenseType
-import ir.goldpayamak.core.OfflineLicense
-import java.security.KeyPairGenerator
-import java.security.KeyStore
-import java.security.spec.ECGenParameterSpec
 
 internal data class IssuedLicense(
     val id: Long,
@@ -49,38 +42,39 @@ internal class IssuerStore(context: Context) : SQLiteOpenHelper(context, "issued
             }
         }
 
-    fun record(name: String, request: String, code: String): IssuedLicense {
-        val timestamp = System.currentTimeMillis()
+    fun record(name: String, request: String, code: String): IssuedLicense =
+        insert(writableDatabase, IssuedLicense(0, name, request, code, System.currentTimeMillis()))
+
+    fun delete(id: Long) {
+        writableDatabase.delete("issued_licenses", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun restore(records: List<IssuedLicense>): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val existing = list().mapTo(HashSet()) { it.copy(id = 0) }
+            var added = 0
+            for (record in records) {
+                if (existing.add(record.copy(id = 0))) {
+                    insert(db, record)
+                    added++
+                }
+            }
+            db.setTransactionSuccessful()
+            return added
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun insert(db: SQLiteDatabase, record: IssuedLicense): IssuedLicense {
         val values = ContentValues().apply {
-            put("customer_name", name)
-            put("request_code", request)
-            put("license_code", code)
-            put("issued_at", timestamp)
+            put("customer_name", record.name)
+            put("request_code", record.request)
+            put("license_code", record.code)
+            put("issued_at", record.issuedAt)
         }
-        val id = writableDatabase.insertOrThrow("issued_licenses", null, values)
-        return IssuedLicense(id, name, request, code, timestamp)
+        return record.copy(id = db.insertOrThrow("issued_licenses", null, values))
     }
-}
-
-internal object DeviceIssuer {
-    private const val KEY_ALIAS = "goldpayamak-license-issuer-v1"
-
-    @Synchronized
-    private fun signingKey(): KeyStore.PrivateKeyEntry {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (!keyStore.containsAlias(KEY_ALIAS)) {
-            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply {
-                initialize(
-                    KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
-                        .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                        .setDigests(KeyProperties.DIGEST_SHA256)
-                        .build()
-                )
-            }.generateKeyPair()
-        }
-        return keyStore.getEntry(KEY_ALIAS, null) as KeyStore.PrivateKeyEntry
-    }
-
-    fun issue(request: String, type: LicenseType): String =
-        OfflineLicense.sign(signingKey().privateKey, request, type)
 }
