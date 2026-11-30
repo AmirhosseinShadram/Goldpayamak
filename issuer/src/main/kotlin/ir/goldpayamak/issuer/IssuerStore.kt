@@ -11,7 +11,6 @@ import ir.goldpayamak.core.OfflineLicense
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.spec.ECGenParameterSpec
-import java.util.Base64
 
 internal data class IssuedLicense(
     val id: Long,
@@ -81,9 +80,6 @@ internal object DeviceIssuer {
         }
         return keyStore.getEntry(KEY_ALIAS, null) as KeyStore.PrivateKeyEntry
     }
-
-    fun publicKey(): String =
-        Base64.getEncoder().encodeToString(signingKey().certificate.publicKey.encoded)
 
     fun issue(request: String, type: LicenseType): String =
         OfflineLicense.sign(signingKey().privateKey, request, type)

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import ir.goldpayamak.core.Jalali
 import ir.goldpayamak.core.LicenseType
 import ir.goldpayamak.core.OfflineLicense
+import java.security.PrivateKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -42,11 +43,6 @@ class IssuerActivity : ComponentActivity() {
                     IssuerScreen(
                         store = remember { IssuerStore(applicationContext) },
                         portableIssuer = remember { PortableIssuer(applicationContext) },
-                        writePublicKey = { uri, key ->
-                            contentResolver.openOutputStream(uri, "wt")?.use {
-                                it.write(key.toByteArray(Charsets.US_ASCII))
-                            } ?: error("Cannot open output file")
-                        },
                     )
                 }
             }
@@ -59,7 +55,6 @@ class IssuerActivity : ComponentActivity() {
 private fun IssuerScreen(
     store: IssuerStore,
     portableIssuer: PortableIssuer,
-    writePublicKey: (android.net.Uri, String) -> Unit,
 ) {
     var licenseType by rememberSaveable { mutableStateOf(LicenseType.APP) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -67,11 +62,11 @@ private fun IssuerScreen(
     var entries by remember { mutableStateOf(emptyList<IssuedLicense>()) }
     var result by remember { mutableStateOf<IssuedLicense?>(null) }
     var hasPortableKey by remember { mutableStateOf(portableIssuer.hasKey) }
-    var unlockedIssuer by remember { mutableStateOf<UnlockedIssuer?>(null) }
+    var unlockedKey by remember { mutableStateOf<PrivateKey?>(null) }
     var importUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var showPassword by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
-    val canIssue = !hasPortableKey || unlockedIssuer != null
+    val canIssue = !hasPortableKey || unlockedKey != null
     var busy by remember { mutableStateOf(true) }
     var feedback by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -95,22 +90,6 @@ private fun IssuerScreen(
             feedback = "خواندن سوابق انجام نشد."
         } finally {
             busy = false
-        }
-    }
-
-    val exportPublic = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) scope.launch {
-            busy = true
-            try {
-                withContext(Dispatchers.IO) { writePublicKey(uri, unlockedIssuer?.publicKey ?: DeviceIssuer.publicKey()) }
-                feedback = "کلید عمومی ذخیره شد."
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                feedback = "ذخیرهٔ کلید عمومی انجام نشد."
-            } finally {
-                busy = false
-            }
         }
     }
 
@@ -148,7 +127,7 @@ private fun IssuerScreen(
                             val key = withContext(Dispatchers.IO) {
                                 if (source == null) portableIssuer.unlock(secret) else portableIssuer.import(source, secret)
                             }
-                            unlockedIssuer = key
+                            unlockedKey = key
                             hasPortableKey = true
                             feedback = if (source == null) "کلید باز شد." else "کلید خصوصی وارد شد."
                         } catch (e: CancellationException) {
@@ -180,20 +159,13 @@ private fun IssuerScreen(
                     onClick = { selectKey.launch(arrayOf("*/*")) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("وارد کردن کلید خصوصی رمزدار (.pem)") }
-                if (hasPortableKey && unlockedIssuer == null) {
+                if (hasPortableKey && unlockedKey == null) {
                     TextButton(enabled = !busy, onClick = { importUri = null; showPassword = true }) {
                         Text("باز کردن کلید واردشده")
                     }
-                } else if (unlockedIssuer != null) {
+                } else if (unlockedKey != null) {
                     Text("کلید واردشده برای صدور فعال است.", style = MaterialTheme.typography.bodySmall)
                 }
-            }
-            item {
-                OutlinedButton(
-                    onClick = { exportPublic.launch("goldpayamak-license-public.b64") },
-                    enabled = !busy && canIssue,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("ذخیرهٔ کلید عمومی برای ساخت گلدپیامک") }
             }
             item {
                 OutlinedTextField(
@@ -235,7 +207,7 @@ private fun IssuerScreen(
                     onClick = {
                         val customer = name.trim()
                         val deviceRequest = request.trim()
-                        val key = unlockedIssuer?.privateKey
+                        val key = unlockedKey
                         val type = licenseType
                         busy = true
                         feedback = null
