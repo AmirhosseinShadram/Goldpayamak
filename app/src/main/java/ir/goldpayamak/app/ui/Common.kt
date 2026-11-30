@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import ir.goldpayamak.app.AppViewModel
 import ir.goldpayamak.app.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -139,45 +140,67 @@ fun ActionDialog(a: RequestEntity, msgs: List<MessageEntity>, onDismiss: () -> U
 }
 
 @Composable
-fun SenderNameField(
-    name: String,
-    onNameChange: (String) -> Unit,
-    names: List<String>,
-    onRemove: (String) -> Unit,
-) {
+fun SenderNameField(vm: AppViewModel, name: String, onNameChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+    var showLicense by remember { mutableStateOf(false) }
+    val names = vm.senderNames
     Column {
         OutlinedTextField(
             value = name,
-            onValueChange = onNameChange,
+            onValueChange = {},
+            readOnly = true,
             label = { Text("نام شما در پیامک") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (names.isNotEmpty()) {
-            Box {
-                TextButton(onClick = { expanded = true }) { Text("انتخاب از نام‌های قبلی") }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    names.forEach { previous ->
-                        Row(Modifier.width(240.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            DropdownMenuItem(
-                                text = { Text(previous) },
-                                onClick = {
-                                    onNameChange(previous)
-                                    expanded = false
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = {
-                                onRemove(previous)
-                                if (names.size == 1) expanded = false
-                            }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = {
+            if (vm.canUseMultipleSenderNames) editing = true else showLicense = true
+        }) { Text("ویرایش نام") }
+        Box {
+            TextButton(onClick = {
+                if (vm.canUseMultipleSenderNames) expanded = true else showLicense = true
+            }) { Text("انتخاب از نام‌های قبلی") }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                if (names.isEmpty()) {
+                    DropdownMenuItem(text = { Text("نامی ذخیره نشده است.") }, onClick = { expanded = false })
+                }
+                names.forEach { previous ->
+                    Row(Modifier.width(240.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        DropdownMenuItem(
+                            text = { Text(previous) },
+                            onClick = {
+                                onNameChange(previous)
+                                expanded = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { vm.removeSender(previous) }) {
+                            Text("حذف", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             }
         }
     }
+    if (editing) {
+        var draft by remember(name) { mutableStateOf(name) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("ویرایش نام") },
+            text = {
+                OutlinedTextField(draft, { draft = it }, label = { Text("نام شما در پیامک") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(enabled = draft.isNotBlank(), onClick = {
+                    onNameChange(draft.trim())
+                    editing = false
+                }) { Text("تأیید") }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("انصراف") } },
+        )
+    }
+    if (showLicense) MultipleNamesLicenseDialog(vm) { showLicense = false }
 }
 
 @Composable
@@ -261,21 +284,23 @@ fun MessagePreviewDialog(plan: List<Planned>, onDismiss: () -> Unit, onSend: () 
 private const val SUPPORT_PHONE = "09123399729"
 
 @Composable
-fun SupportCallButton(modifier: Modifier = Modifier) {
+fun SupportCallButton(modifier: Modifier = Modifier, label: String? = null) {
     val context = LocalContext.current
     var dialerUnavailable by remember { mutableStateOf(false) }
 
-    IconButton(
-        modifier = modifier,
-        onClick = {
-            try {
-                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", SUPPORT_PHONE, null)))
-            } catch (_: ActivityNotFoundException) {
-                dialerUnavailable = true
-            }
-        },
-    ) {
-        Icon(painterResource(R.drawable.ic_support_headset), contentDescription = "تماس با پشتیبانی")
+    val dial = {
+        try {
+            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", SUPPORT_PHONE, null)))
+        } catch (_: ActivityNotFoundException) {
+            dialerUnavailable = true
+        }
+    }
+    if (label == null) {
+        IconButton(modifier = modifier, onClick = dial) {
+            Icon(painterResource(R.drawable.ic_support_headset), contentDescription = "تماس با پشتیبانی")
+        }
+    } else {
+        OutlinedButton(modifier = modifier, onClick = dial) { Text(label) }
     }
     if (dialerUnavailable) {
         AlertDialog(

@@ -17,6 +17,10 @@ class Prefs(ctx: Context) {
         sp.edit().putString("display", name.trim()).putString("offlineLicense", license.trim()).apply()
     }
 
+    var multipleNamesLicense: String
+        get() = sp.getString("multipleNamesLicense", "").orEmpty()
+        set(value) = sp.edit().putString("multipleNamesLicense", value.trim()).apply()
+
     val displayName: String get() = sp.getString("display", "").orEmpty()
 
     val senderNames: List<String>

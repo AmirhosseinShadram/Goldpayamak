@@ -10,6 +10,27 @@ import kotlin.test.assertTrue
 
 class OfflineLicenseTest {
     @Test
+    fun multipleNamesCodeIsBoundToTheDeviceAndCannotActivateTheApp() {
+        val issuer = KeyPairGenerator.getInstance("EC").apply {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val key = Base64.getEncoder().encodeToString(issuer.public.encoded)
+        val request = OfflineLicense.requestCode("ir.goldpayamak.app", "device-a")
+        val otherRequest = OfflineLicense.requestCode("ir.goldpayamak.app", "device-b")
+        val feature = LicenseType.MULTIPLE_NAMES
+        val base = OfflineLicense.sign(issuer.private, request)
+        val addon = OfflineLicense.sign(issuer.private, request, feature)
+
+        assertTrue(OfflineLicense.verify(key, request, base))
+        assertTrue(OfflineLicense.verify(key, request, addon, feature))
+        assertFalse(OfflineLicense.verify(key, otherRequest, addon, feature))
+        assertFalse(OfflineLicense.verify(key, request, base, feature))
+        assertFalse(OfflineLicense.verify(key, request, addon))
+        assertFalse(OfflineLicense.verify(key, request, feature.codePrefix + base, feature))
+        assertFalse(OfflineLicense.verify(key, request, addon.removePrefix(feature.codePrefix)))
+    }
+
+    @Test
     fun licenseRequiresTheIssuerAndTheSameDeviceAndPackage() {
         val generator = KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))

@@ -139,3 +139,54 @@ private fun OfflineActivationForm(vm: AppViewModel) {
         onClick = { invalid = !vm.activateOffline(name, license) },
     ) { Text("فعال‌سازی") }
 }
+
+
+@Composable
+fun MultipleNamesLicenseDialog(vm: AppViewModel, onDismiss: () -> Unit) {
+    var license by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val request = vm.offlineRequestCode
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("لایسنس چند نام فرستنده") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("برای اضافه کردن نام‌های دیگر باید کد لایسنس رو از پشتیبانی دریافت کنید.")
+                SupportCallButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "تماس با پشتیبانی برای گرفتن لایسنس",
+                )
+                if (request == null) {
+                    Text("شناسهٔ دستگاه در دسترس نیست.", color = MaterialTheme.colorScheme.error)
+                } else {
+                    val latin = TextStyle(textDirection = TextDirection.Ltr)
+                    OutlinedTextField(
+                        request, {}, readOnly = true, singleLine = true,
+                        label = { Text("کد درخواست گوشی") },
+                        textStyle = latin, modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(request)) }) { Text("کپی کد درخواست") }
+                    OutlinedTextField(
+                        license, { license = it.take(128); invalid = false },
+                        singleLine = true, isError = invalid, label = { Text("کد لایسنس افزونه") },
+                        textStyle = latin, modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (invalid) {
+                        Text("کد افزونه برای این گوشی معتبر نیست.", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = request != null && license.isNotBlank(), onClick = {
+                if (vm.activateMultipleSenderNames(license)) onDismiss() else invalid = true
+            }) { Text("فعال‌سازی") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
+    )
+}

@@ -34,7 +34,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     var displayName by mutableStateOf(prefs.displayName)
     var senderNames by mutableStateOf(prefs.senderNames)
         private set
-    val defaultSenderName: String get() = senderNames.firstOrNull().orEmpty()
+    var canUseMultipleSenderNames by mutableStateOf(
+        !BuildConfig.OFFLINE_LICENSE || isValidOfflineLicense(prefs.multipleNamesLicense, LicenseType.MULTIPLE_NAMES)
+    )
+        private set
+
+    val defaultSenderName: String
+        get() = if (canUseMultipleSenderNames) senderNames.firstOrNull() ?: displayName else displayName
 
     val contacts = dao.contacts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val goldMessages = dao.goldMessages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -87,8 +93,21 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun isValidOfflineLicense(license: String): Boolean =
-        offlineRequestCode?.let { OfflineLicense.verify(BuildConfig.LICENSE_PUBLIC_KEY, it, license) } == true
+    private fun isValidOfflineLicense(license: String, type: LicenseType = LicenseType.APP): Boolean =
+        offlineRequestCode?.let { OfflineLicense.verify(BuildConfig.LICENSE_PUBLIC_KEY, it, license, type) } == true
+
+    fun activateMultipleSenderNames(license: String): Boolean {
+        if (!isActivated || !isValidOfflineLicense(license, LicenseType.MULTIPLE_NAMES)) return false
+        prefs.multipleNamesLicense = license
+        canUseMultipleSenderNames = true
+        return true
+    }
+
+    private suspend fun checkSenderName(name: String, parentId: Long? = null) {
+        if (canUseMultipleSenderNames) return
+        val allowedName = if (parentId == null) displayName else repo.dao.requestOnce(parentId)?.userName
+        check(name == allowedName) { "برای اضافه کردن نام‌های دیگر باید کد لایسنس رو از پشتیبانی دریافت کنید." }
+    }
 
     fun activateOffline(name: String, license: String): Boolean {
         if (!BuildConfig.OFFLINE_LICENSE || name.isBlank() || !isValidOfflineLicense(license)) return false
@@ -101,6 +120,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ---- درخواست‌ها ----
     fun sendNew(ring: List<Party>, amount: TransferAmount, onDone: (Long) -> Unit) = guarded {
+        checkSenderName(ring[Ring.USER_INDEX].name)
         val id = repo.createOriginal(ring[Ring.USER_INDEX].name, ring, amount)
         SendService.start(app, id)
         rememberSender(ring[Ring.USER_INDEX].name)
@@ -108,6 +128,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun sendCorrection(parentId: Long, ring: List<Party>, amount: TransferAmount, note: String, onDone: (Long) -> Unit) = guarded {
+        checkSenderName(ring[Ring.USER_INDEX].name, parentId)
         val id = repo.createCorrection(parentId, ring[Ring.USER_INDEX].name, ring, amount, note)
         SendService.start(app, id)
         rememberSender(ring[Ring.USER_INDEX].name)
@@ -115,6 +136,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun sendGold(senderName: String, d: GoldData, onDone: (Long) -> Unit) = guarded {
+        checkSenderName(senderName)
         val id = repo.createGold(senderName, d)
         SendService.start(app, id)
         rememberSender(senderName)
@@ -122,6 +144,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun sendGoldCorrection(parentId: Long, senderName: String, d: GoldData, note: String, onDone: (Long) -> Unit) = guarded {
+        checkSenderName(senderName, parentId)
         val id = repo.createGoldCorrection(parentId, senderName, d, note)
         SendService.start(app, id)
         rememberSender(senderName)
@@ -131,11 +154,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     suspend fun goldOf(id: Long) = repo.goldOf(id)
 
     private fun rememberSender(name: String) {
+        if (!canUseMultipleSenderNames) return
         prefs.rememberSender(name)
         senderNames = prefs.senderNames
     }
 
     fun removeSender(name: String) {
+        if (!canUseMultipleSenderNames) return
         prefs.removeSender(name)
         senderNames = prefs.senderNames
     }
