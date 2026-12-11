@@ -25,7 +25,7 @@ class SmsStatusReceiver : BroadcastReceiver() {
                     SendService.ACTION_SENT -> if (ok) dao.incSent(id, t) else dao.incFailed(id, t)
                     SendService.ACTION_DELIVERED -> if (ok) dao.incDelivered(id, t)
                 }
-                dao.recomputeStatus(id)
+                dao.recomputeStatus(id, t)
             } finally {
                 pending.finish()
             }

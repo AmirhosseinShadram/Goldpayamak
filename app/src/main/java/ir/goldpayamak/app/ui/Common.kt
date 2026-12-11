@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import ir.goldpayamak.app.AppViewModel
+import ir.goldpayamak.app.BuildConfig
+import ir.goldpayamak.core.needsConfirmation
 import ir.goldpayamak.app.R
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -204,7 +206,18 @@ fun SenderNameField(vm: AppViewModel, name: String, onNameChange: (String) -> Un
             }
         }
     }
-    if (showLicense) MultipleNamesLicenseDialog(vm) { showLicense = false }
+    if (showLicense) {
+        if (vm.isActivated) MultipleNamesLicenseDialog(vm) { showLicense = false }
+        else AlertDialog(
+            onDismissRequest = { showLicense = false },
+            title = { Text("تغییر نام فرستنده") },
+            text = { Text("برای تغییر نام، نسخهٔ کامل را فعال کنید.") },
+            confirmButton = {
+                TextButton(onClick = { showLicense = false; vm.showActivation = true }) { Text("فعال‌سازی نسخهٔ کامل") }
+            },
+            dismissButton = { TextButton(onClick = { showLicense = false }) { Text("بستن") } },
+        )
+    }
 }
 
 @Composable
@@ -221,8 +234,12 @@ fun FormattedAmountHint(amount: String) {
 @Composable
 fun ContactSourcePicker(onPhone: () -> Unit, onApp: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = onPhone, modifier = Modifier.weight(1f)) { Text("مخاطبین گوشی") }
-        OutlinedButton(onClick = onApp, modifier = Modifier.weight(1f)) { Text("مخاطبین برنامه") }
+        OutlinedButton(onClick = onPhone, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text("مخاطبین گوشی")
+        }
+        OutlinedButton(onClick = onApp, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text("مخاطبین برنامه")
+        }
     }
 }
 
@@ -235,7 +252,13 @@ fun StatusTag(label: String, color: Color) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MessagePreviewDialog(plan: List<Planned>, onDismiss: () -> Unit, onSend: () -> Unit) {
+fun MessagePreviewDialog(
+    plan: List<Planned>,
+    isTransfer: Boolean,
+    onDismiss: () -> Unit,
+    onSend: (() -> Unit)?,
+    onPurchase: (() -> Unit)?,
+) {
     val count = Digits.toPersian(plan.count { !it.isSelf }.toString())
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
@@ -251,13 +274,17 @@ fun MessagePreviewDialog(plan: List<Planned>, onDismiss: () -> Unit, onSend: () 
                             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, "بازگشت")
                         }
                     },
-                    actions = { SupportCallButton() },
+                    actions = { SupportActions(onPurchase) },
                 )
             },
             bottomBar = {
                 Surface(tonalElevation = 2.dp) {
-                    Button(onClick = onSend, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).heightIn(min = 48.dp)) {
-                        Text("ارسال و ثبت")
+                    Button(onClick = onSend ?: onDismiss, modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).heightIn(min = 48.dp)) {
+                        Text(when {
+                            onSend == null -> "بستن پیش‌نمایش"
+                            BuildConfig.CONFIRMATION_PREVIEW -> "ثبت آزمایشی"
+                            else -> "ارسال و ثبت"
+                        })
                     }
                 }
             },
@@ -267,15 +294,31 @@ fun MessagePreviewDialog(plan: List<Planned>, onDismiss: () -> Unit, onSend: () 
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { Text("$count پیامک از سیم‌کارت این گوشی ارسال می‌شود.", style = MaterialTheme.typography.bodySmall) }
+                item {
+                    Text(
+                        when {
+                            onSend == null -> "این پیش‌نمایش آزمایشی است. پیامکی ارسال نمی‌شود و درخواستی ثبت نمی‌شود."
+                            BuildConfig.CONFIRMATION_PREVIEW -> "ارسال در این نسخه شبیه‌سازی می‌شود."
+                            else -> "$count پیامک از سیم‌کارت این گوشی ارسال می‌شود."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (onSend != null && !BuildConfig.CONFIRMATION_PREVIEW && plan.any { it.needsConfirmation(isTransfer) }) {
+                    item { AutomaticSmsConsent() }
+                }
                 items(plan) { message ->
                     Card(
                         Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(if (message.isSelf) "شما · فقط ثبت می‌شود" else message.party.phone, style = MaterialTheme.typography.labelMedium)
+                            Text(if (message.isSelf) (if (onSend == null) "شما" else "شما · فقط ثبت می‌شود") else message.party.phone, style = MaterialTheme.typography.labelMedium)
                             Text(message.text, style = MaterialTheme.typography.titleMedium)
+                            if (message.needsConfirmation(isTransfer)) {
+                                Text("کد پاسخ هنگام ثبت ایجاد می‌شود. گیرنده تا ۲۴ ساعت فرصت دارد عدد تأیید یا مغایرت را پیامک کند.",
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -284,6 +327,22 @@ fun MessagePreviewDialog(plan: List<Planned>, onDismiss: () -> Unit, onSend: () 
     }
 }
 
+
+@Composable
+fun SupportActions(onPurchase: (() -> Unit)?) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        if (onPurchase != null) {
+            OutlinedButton(
+                onClick = onPurchase,
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text("خرید نسخهٔ کامل", maxLines = 1)
+            }
+        }
+        SupportCallButton()
+    }
+}
 
 private const val SUPPORT_PHONE = "09123399729"
 

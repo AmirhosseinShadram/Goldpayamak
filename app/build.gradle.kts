@@ -17,23 +17,27 @@ require(licensePublicKey.isEmpty() || licensePublicKey.matches(Regex("[A-Za-z0-9
     "licensePublicKey must be a Base64-encoded public key (DER)."
 }
 val offlineLicense = licensePublicKey.isNotEmpty()
-val demoMode = !offlineLicense && (redesignPreview || (project.findProperty("demoMode") as String?) == "true")
+val confirmationPreview = providers.gradleProperty("confirmationPreview").orNull == "true"
+val demoMode = !offlineLicense && (redesignPreview || confirmationPreview || (project.findProperty("demoMode") as String?) == "true")
 
 android {
     namespace = "ir.goldpayamak.app"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         applicationId = "ir.goldpayamak.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = if (redesignPreview) 22 else if (offlineLicense) 21 else 9
-        versionName = if (redesignPreview) "1.8-preview14" else if (offlineLicense) "1.10.1" else if (demoMode) "1.8-demo" else "1.8"
+        versionCode = if (confirmationPreview) 43 else if (redesignPreview) 22 else if (offlineLicense) 46 else 9
+        versionName = if (confirmationPreview) "1.10.23-preview" else if (redesignPreview) "1.8-preview14" else if (offlineLicense) "1.10.26" else if (demoMode) "1.8-demo" else "1.8"
+        buildConfigField("boolean", "CONFIRMATION_PREVIEW", confirmationPreview.toString())
         buildConfigField("boolean", "DEMO", demoMode.toString())
         buildConfigField("boolean", "OFFLINE_LICENSE", offlineLicense.toString())
         buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$licensePublicKey\"")
-        if (redesignPreview) applicationIdSuffix = ".redesign" else if (demoMode) applicationIdSuffix = ".demo"
-        manifestPlaceholders["appLabel"] = "گلدپیامک"
+        if (confirmationPreview) applicationIdSuffix = ".confirmation" else if (redesignPreview) applicationIdSuffix = ".redesign" else if (demoMode) applicationIdSuffix = ".demo"
+        manifestPlaceholders["appLabel"] = if (confirmationPreview) "گلدپیامک · آزمایش تأیید" else "گلدپیامک"
+        manifestPlaceholders["enableRealSms"] = (!confirmationPreview).toString()
         buildConfigField("String", "ACTIVATION_URL", "\"${activationUrl.trimEnd('/')}\"")
         // فقط اگر آدرس http (بدون TLS) داده شده باشد ترافیک متنی مجاز می‌شود
         manifestPlaceholders["cleartext"] = if (activationUrl.startsWith("http://")) "true" else "false"

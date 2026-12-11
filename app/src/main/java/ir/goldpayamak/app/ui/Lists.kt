@@ -18,6 +18,10 @@ import ir.goldpayamak.app.data.ContactEntity
 import ir.goldpayamak.app.data.Status
 import ir.goldpayamak.app.statusLabel
 import ir.goldpayamak.core.Jalali
+import ir.goldpayamak.core.ConfirmationState
+import ir.goldpayamak.core.Digits
+import ir.goldpayamak.core.ReplyDecision
+import ir.goldpayamak.core.confirmationState
 import ir.goldpayamak.core.Phone
 import ir.goldpayamak.core.TextNorm
 
@@ -31,6 +35,10 @@ fun HistoryScreen(
     val roots by vm.roots.collectAsState()
     val actions by vm.actions.collectAsState()
     val messages by (if (isGold) vm.goldMessages else vm.selfMessages).collectAsState()
+    val transferReplies = if (isGold) emptyMap() else {
+        val replies by remember(vm) { vm.dao.transferReplyStates() }.collectAsState(initial = emptyList())
+        remember(replies) { replies.groupBy { it.rootId } }
+    }
     val messagesByRequest = remember(messages) { messages.groupBy { it.requestId } }
     val actionsByRoot = remember(actions) { actions.groupBy { it.rootId } }
     val type = if (isGold) "GOLD" else "RING"
@@ -97,6 +105,19 @@ fun HistoryScreen(
                         plain(mainMessage(request, messagesByRequest[request.id])?.text ?: "—"),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    transferReplies[request.id]?.let { rows ->
+                        val decisions = rows.map { it.decision?.let(ReplyDecision::valueOf) }
+                        val state = confirmationState(decisions, cancelled = false)
+                        val approved = Digits.toPersian(decisions.count { it == ReplyDecision.CONFIRMED }.toString())
+                        val total = Digits.toPersian(decisions.size.toString())
+                        val label = when (state) {
+                            ConfirmationState.COMPLETE -> "پاسخ حواله · تأیید کامل"
+                            ConfirmationState.DISPUTED -> "پاسخ حواله · مغایرت"
+                            else -> "پاسخ حواله · $approved از $total تأیید"
+                        }
+                        Text(label, style = MaterialTheme.typography.labelMedium,
+                            color = if (state == ConfirmationState.DISPUTED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -115,13 +136,12 @@ fun DetailScreen(vm: AppViewModel, id: Long, onCorrect: (Long, Boolean) -> Unit,
     val root = chain.firstOrNull { it.id == rootId }
     if (root == null) { EmptyHint("..."); return }
     val actions = chain.filter { it.id != rootId }
-    val latest = chain.lastOrNull() // آخرین نسخه؛ اصلاحیه و کنسلی هر چند بار روی آن اعمال می‌شود
+    val latest = chain.last()
     val isGold = root.type == "GOLD"
     val byReq = remember(allMsgs) { allMsgs.groupBy { it.requestId } }
     val rootText = mainMessage(root, byReq[root.id])?.text
-    // وضعیت ارسال فقط برای پیام اول؛ وضعیت اصلاحیه‌ها و کنسلی‌ها داخل پاپ‌آپ خودشان است
-    val recipients = byReq[root.id].orEmpty().filter { it.status != Status.SELF }
-    val failedReqs = allMsgs.filter { it.status == Status.FAILED }.map { it.requestId }.distinct()
+    val recipients = byReq[latest.id].orEmpty().filter { it.status != Status.SELF }
+    val failed = byReq[latest.id].orEmpty().any { it.status == Status.FAILED }
     val busy = allMsgs.any { it.status == Status.PENDING || it.status == Status.SENDING }
     val red = MaterialTheme.colorScheme.error
 
@@ -134,7 +154,7 @@ fun DetailScreen(vm: AppViewModel, id: Long, onCorrect: (Long, Boolean) -> Unit,
                         Text(chainState(actions), color = chainColor(actions), style = MaterialTheme.typography.titleSmall)
                     }
                     Text(plain(rootText ?: "—"), style = MaterialTheme.typography.titleMedium)
-                    if (latest != null) {
+                    if (latest.kind != "CANCEL" && vm.isActivated) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onCorrect(latest.id, isGold) }, enabled = !busy,
                                 colors = ButtonDefaults.buttonColors(containerColor = AmberColor, contentColor = androidx.compose.ui.graphics.Color.White)) { Text("اصلاحیه") }
@@ -145,16 +165,19 @@ fun DetailScreen(vm: AppViewModel, id: Long, onCorrect: (Long, Boolean) -> Unit,
                 }
             }
         }
-        if (failedReqs.isNotEmpty()) item { Button(onClick = { failedReqs.forEach { vm.retry(it) } }) { Text("ارسال مجدد ناموفق‌ها") } }
-        item { Text(if (isGold) "وضعیت ارسال" else "وضعیت ارسال به طرف‌ها", style = MaterialTheme.typography.titleSmall) }
         items(recipients, key = { it.id }) { RecipientRow(it) }
+        if (vm.isActivated && failed) item {
+            OutlinedButton(onClick = { vm.retry(latest.id) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("ارسال مجدد پیام‌های ناموفق")
+            }
+        }
         if (actions.isNotEmpty()) {
             item { Text("کارهای انجام‌شده", style = MaterialTheme.typography.titleSmall) }
             item { OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(horizontal = 14.dp)) { ActionRows(actions) { shown = it } } } }
         }
     }
     shown?.let { a -> ActionDialog(a, byReq[a.id].orEmpty()) { shown = null } }
-    if (confirmCancel && latest != null) {
+    if (confirmCancel && latest.kind != "CANCEL" && vm.isActivated) {
         var cancelNote by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { confirmCancel = false },

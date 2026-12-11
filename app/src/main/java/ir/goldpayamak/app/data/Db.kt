@@ -60,7 +60,7 @@ data class PartyEntity(
     val isSelf: Boolean,
 )
 
-@Entity(tableName = "messages", indices = [Index("requestId"), Index("phone"), Index("createdAt")])
+@Entity(tableName = "messages", indices = [Index("requestId"), Index("phone"), Index("createdAt"), Index(value = ["trackingCode"], unique = true)])
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val requestId: Long,
@@ -77,10 +77,27 @@ data class MessageEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val goldGrams: String? = null,
+    val trackingCode: String? = null,
+    val confirmationSentAt: Long? = null,
 ) {
     val transferAmount: TransferAmount
         get() = goldGrams?.let { requireNotNull(TransferAmount.GoldGrams.parse(it)) } ?: TransferAmount.Toman(price)
 }
+
+@Entity(
+    tableName = "confirmation_replies",
+    foreignKeys = [ForeignKey(entity = MessageEntity::class, parentColumns = ["id"], childColumns = ["messageId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("messageId"), Index(value = ["smsId"], unique = true)],
+)
+data class ConfirmationReply(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val messageId: Long,
+    val decision: String,
+    val recordedAt: Long,
+    val smsId: String? = null,
+)
+
+data class TransferReplyState(val rootId: Long, val decision: String?)
 
 data class HistorySearchEntry(
     val rootId: Long,
@@ -94,6 +111,41 @@ data class HistorySearchEntry(
 
 @Dao
 interface AppDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertConfirmation(reply: ConfirmationReply)
+
+    @Query("SELECT * FROM messages WHERE trackingCode = :code LIMIT 1")
+    suspend fun messageByTrackingCode(code: String): MessageEntity?
+
+    @Query("SELECT trackingCode FROM messages WHERE length(trackingCode) = :width AND trackingCode NOT GLOB '*[^0-9]*' ORDER BY trackingCode")
+    suspend fun numericTrackingCodes(width: Int): List<String>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE length(trackingCode) = :width AND trackingCode NOT GLOB '*[^0-9]*'")
+    suspend fun numericTrackingCodeCount(width: Int): Long
+
+    @Query("""
+        SELECT r.rootId AS rootId, (
+            SELECT c.decision FROM confirmation_replies c
+            WHERE c.messageId = m.id ORDER BY c.id DESC LIMIT 1
+        ) AS decision
+        FROM messages m JOIN requests r ON r.id = m.requestId
+        WHERE r.type = 'RING' AND r.kind != 'CANCEL' AND m.trackingCode IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM requests child WHERE child.parentId = r.id)
+    """)
+    fun transferReplyStates(): Flow<List<TransferReplyState>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE requestId = :id AND status IN ('PENDING','SENDING'))")
+    suspend fun hasQueuedMessages(id: Long): Boolean
+
+    @Query("UPDATE messages SET status = 'FAILED' WHERE requestId = :id AND status = 'PENDING'")
+    suspend fun failQueuedMessages(id: Long)
+
+    @Query("UPDATE messages SET status = 'DELIVERED', updatedAt = :now, confirmationSentAt = CASE WHEN trackingCode IS NOT NULL THEN COALESCE(confirmationSentAt, :now) END WHERE requestId = :id AND status = 'PENDING'")
+    suspend fun simulateDelivery(id: Long, now: Long)
+
+    @Query("UPDATE messages SET status = 'FAILED', confirmationSentAt = NULL WHERE id = (SELECT MAX(id) FROM messages WHERE requestId = :id AND status = 'DELIVERED')")
+    suspend fun simulateLastFailure(id: Long)
+
     // مخاطبین
     @Query("SELECT * FROM contacts ORDER BY name COLLATE LOCALIZED")
     fun contacts(): Flow<List<ContactEntity>>
@@ -142,7 +194,7 @@ interface AppDao {
     @Query("SELECT * FROM requests WHERE kind != 'ORIGINAL' ORDER BY createdAt, id")
     fun actions(): Flow<List<RequestEntity>>
 
-    @Query("SELECT * FROM requests WHERE rootId = :rootId ORDER BY createdAt, id")
+    @Query("SELECT * FROM requests WHERE rootId = :rootId ORDER BY id")
     fun chainOf(rootId: Long): Flow<List<RequestEntity>>
 
     @Query("SELECT COUNT(*) FROM requests WHERE parentId = :id")
@@ -221,9 +273,11 @@ interface AppDao {
             "WHEN failed > 0 THEN 'FAILED' " +
             "WHEN parts > 0 AND deliveredOk >= parts THEN 'DELIVERED' " +
             "WHEN parts > 0 AND sentOk >= parts THEN 'SENT' " +
-            "ELSE status END WHERE id = :id"
+            "ELSE status END, confirmationSentAt = CASE " +
+            "WHEN trackingCode IS NOT NULL AND parts > 0 AND (sentOk >= parts OR deliveredOk >= parts) " +
+            "THEN COALESCE(confirmationSentAt, :now) ELSE confirmationSentAt END WHERE id = :id"
     )
-    suspend fun recomputeStatus(id: Long)
+    suspend fun recomputeStatus(id: Long, now: Long)
 
     @Query("UPDATE messages SET status = 'PENDING', parts = 0, sentOk = 0, deliveredOk = 0, failed = 0, updatedAt = :t WHERE requestId = :rid AND status IN ('FAILED','SENDING')")
     suspend fun resetFailed(rid: Long, t: Long)
@@ -275,9 +329,49 @@ private val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
     }
 }
 
+@Entity(tableName = "trial_used")
+data class TrialUsed(@PrimaryKey val rootId: Long)
+
+private val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS trial_used (rootId INTEGER NOT NULL PRIMARY KEY)")
+        db.execSQL(
+            "INSERT OR IGNORE INTO trial_used (rootId) SELECT r.id FROM requests r " +
+                "WHERE r.kind = 'ORIGINAL' AND EXISTS (SELECT 1 FROM messages m " +
+                "WHERE m.requestId = r.id AND m.status IN ('SENT','DELIVERED'))"
+        )
+    }
+}
+
+private val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN trackingCode TEXT")
+        db.execSQL("CREATE UNIQUE INDEX index_messages_trackingCode ON messages (trackingCode)")
+        db.execSQL("CREATE TABLE confirmation_replies (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, messageId INTEGER NOT NULL, decision TEXT NOT NULL, recordedAt INTEGER NOT NULL, FOREIGN KEY(messageId) REFERENCES messages(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+        db.execSQL("CREATE INDEX index_confirmation_replies_messageId ON confirmation_replies (messageId)")
+    }
+}
+
+private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE confirmation_replies ADD COLUMN smsId TEXT")
+        db.execSQL("CREATE UNIQUE INDEX index_confirmation_replies_smsId ON confirmation_replies (smsId)")
+    }
+}
+
+private val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN confirmationSentAt INTEGER")
+        db.execSQL(
+            "UPDATE messages SET confirmationSentAt = updatedAt WHERE trackingCode IS NOT NULL " +
+                "AND status IN ('SENT','DELIVERED') AND requestId IN (SELECT id FROM requests WHERE type = 'RING')"
+        )
+    }
+}
+
 @Database(
-    entities = [ContactEntity::class, RequestEntity::class, PartyEntity::class, MessageEntity::class],
-    version = 5,
+    entities = [ContactEntity::class, RequestEntity::class, PartyEntity::class, MessageEntity::class, TrialUsed::class, ConfirmationReply::class],
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDb : RoomDatabase() {
@@ -287,7 +381,7 @@ abstract class AppDb : RoomDatabase() {
         @Volatile private var inst: AppDb? = null
         fun get(ctx: Context): AppDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, AppDb::class.java, "goldpayamak.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build().also { inst = it }
         }
     }

@@ -1,7 +1,6 @@
 package ir.goldpayamak.app.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -22,6 +20,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import ir.goldpayamak.app.AppViewModel
 import ir.goldpayamak.app.BuildConfig
 import ir.goldpayamak.app.R
@@ -39,13 +39,12 @@ fun AuthScreen(vm: AppViewModel) {
     Scaffold(
         topBar = {
             if (BuildConfig.OFFLINE_LICENSE) {
-                Row(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(painterResource(R.drawable.gold_bars), contentDescription = null, modifier = Modifier.size(44.dp))
-                    SupportCallButton(label = "پشتیبانی", showIconWithLabel = true)
+                Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                    if (vm.showActivation || vm.displayName.isNotBlank()) {
+                        Image(painterResource(R.drawable.gold_bars), contentDescription = null,
+                            modifier = Modifier.align(Alignment.CenterStart).size(44.dp))
+                    }
+                    SupportCallButton(Modifier.align(Alignment.CenterEnd))
                 }
             } else {
                 Box(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp)) {
@@ -65,7 +64,7 @@ fun AuthScreen(vm: AppViewModel) {
 
 @Composable
 private fun ActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
-    var name by remember { mutableStateOf(vm.displayName) }
+    var name by remember { mutableStateOf(vm.displayName.ifBlank { if (BuildConfig.CONFIRMATION_PREVIEW) "فرستندهٔ نمونه" else "" }) }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -78,8 +77,12 @@ private fun ActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyMedium,
         )
         if (BuildConfig.DEMO) {
-            Text("نسخهٔ دمو", style = MaterialTheme.typography.headlineMedium)
-            Text("این نسخه فقط برای آزمایش است و کد فعال‌سازی نمی‌خواهد. پیامک‌ها واقعاً ارسال می‌شوند؛ برای تست از شماره‌های خودتان استفاده کنید.")
+            Text(if (BuildConfig.CONFIRMATION_PREVIEW) "به گلدپیامک خوش آمدید" else "نسخهٔ دمو",
+                style = MaterialTheme.typography.headlineMedium)
+            Text(
+                if (BuildConfig.CONFIRMATION_PREVIEW) "تأیید و مغایرت طرف‌های حواله را با دادهٔ نمونه امتحان کنید. در این نسخه پیامک واقعی ارسال نمی‌شود."
+                else "این نسخه فقط برای آزمایش است و کد فعال‌سازی نمی‌خواهد. پیامک‌ها واقعاً ارسال می‌شوند؛ برای تست از شماره‌های خودتان استفاده کنید."
+            )
             OutlinedTextField(name, { name = it }, label = { Text("نام شما (اول هر پیامک می‌آید)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(modifier = Modifier.fillMaxWidth(), enabled = name.isNotBlank(), onClick = { vm.activateDemo(name) }) { Text("ورود به دمو") }
@@ -122,112 +125,171 @@ private fun ActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
 private fun OfflineActivationForm(vm: AppViewModel, modifier: Modifier = Modifier) {
     var name by rememberSaveable { mutableStateOf(vm.displayName) }
     var license by rememberSaveable { mutableStateOf("") }
+    var showName by rememberSaveable { mutableStateOf(false) }
     var invalid by rememberSaveable { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
-    var shareUnavailable by remember { mutableStateOf(false) }
+    var compare by rememberSaveable { mutableStateOf(false) }
+    val firstVisit = vm.displayName.isBlank()
+    val showLicense = vm.showActivation || !firstVisit
     val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
     val request = vm.offlineRequestCode
-    val ready = name.isNotBlank() && license.isNotBlank()
+    val ready = request != null && license.isNotBlank()
+    val welcomeScroll = rememberScrollState()
+    val licenseScroll = rememberScrollState()
+
+    BackHandler(enabled = firstVisit && showLicense) { vm.showActivation = false }
 
     fun activate() {
-        if (ready) invalid = !vm.activateOffline(name.trim(), license.trim())
+        if (!ready) return
+        if (firstVisit) showName = true
+        else invalid = !vm.activateOffline(vm.displayName, license.trim())
+    }
+
+    if (showName) {
+        fun submit() {
+            if (name.isBlank()) return
+            showName = false
+            if (showLicense) invalid = !vm.activateOffline(name.trim(), license.trim())
+            else vm.startOfflineDemo(name.trim())
+        }
+        AlertDialog(
+            onDismissRequest = { showName = false },
+            title = { Text("نام فرستنده در پیامک") },
+            text = {
+                OutlinedTextField(
+                    name, { name = it }, label = { Text("نام فرستنده") }, singleLine = true,
+                    supportingText = { Text("این نام در متن پیامک‌ها نمایش داده می‌شود.") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                )
+            },
+            confirmButton = {
+                Button(enabled = name.isNotBlank(), onClick = ::submit) {
+                    Text(if (showLicense) "فعال‌سازی و ورود" else "شروع دمو")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showName = false }) { Text("انصراف") } },
+        )
     }
 
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(if (showLicense) licenseScroll else welcomeScroll)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("فعال‌سازی گلدپیامک", style = MaterialTheme.typography.headlineMedium)
+            if (!showLicense) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 108.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "به گلدپیامک خوش آمدید",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp, lineHeight = 28.sp),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Image(painterResource(R.drawable.gold_bars), contentDescription = null, modifier = Modifier.width(118.dp))
+                    }
+                }
+                Button(onClick = { showName = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text("شروع دمو", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = { vm.showActivation = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text("فعال‌سازی نسخهٔ کامل", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = { compare = !compare }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("مقایسهٔ نسخه‌ها", modifier = Modifier.weight(1f))
+                    Text(if (compare) "⌃" else "⌄")
+                }
+                if (compare) {
+                    OutlinedCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("نسخهٔ پایه", fontWeight = FontWeight.Bold)
+                            Text("ثبت نامحدود حواله و طلایی با یک نام فرستنده")
+                        }
+                    }
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("نسخهٔ حرفه‌ای", fontWeight = FontWeight.Bold)
+                            Text("ثبت نامحدود با چند نام فرستنده و امکان کار با چند لیست مختلف")
+                        }
+                    }
+                }
+                return@Column
+            }
+
+            Text("فعال‌سازی نسخهٔ کامل", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("کد دریافتی نسخهٔ پایه یا حرفه‌ای را وارد کنید.", style = MaterialTheme.typography.bodyMedium)
             if (request == null) {
                 Text("شناسهٔ دستگاه در دسترس نیست. برای راهنمایی با پشتیبانی تماس بگیرید.",
                     color = MaterialTheme.colorScheme.error)
                 return@Column
             }
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("۱. دریافت کد فعال‌سازی", style = MaterialTheme.typography.titleMedium)
-                    Text("کد درخواست این گوشی را برای پشتیبانی بفرستید.",
-                        style = MaterialTheme.typography.bodyMedium)
-                    OutlinedTextField(
-                        request, {}, readOnly = true, singleLine = true,
-                        label = { Text("کد درخواست این گوشی") },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-                        trailingIcon = {
-                            TextButton(onClick = {
-                                clipboard.setText(AnnotatedString(request))
-                                copied = true
-                            }) { Text(if (copied) "کپی شد" else "کپی") }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    TextButton(
-                        onClick = {
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, request)
-                            }
-                            try {
-                                context.startActivity(Intent.createChooser(share, "اشتراک‌گذاری کد درخواست"))
-                            } catch (_: ActivityNotFoundException) {
-                                shareUnavailable = true
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.Start),
-                    ) { Text("اشتراک‌گذاری کد درخواست") }
-                    if (shareUnavailable) {
-                        Text("کد را کپی کنید و در پیام‌رسان بفرستید.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("۲. ورود به گلدپیامک", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
-                    name, { name = it }, label = { Text("نام شما در پیامک") },
-                    supportingText = { Text("این نام در پیامک‌های حواله نمایش داده می‌شود.") },
-                    singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = license,
-                    onValueChange = { license = it; invalid = false },
-                    label = { Text("کد فعال‌سازی دریافتی") },
-                    singleLine = true,
-                    isError = invalid,
+                    license, { license = it; invalid = false }, label = { Text("کد فعال‌سازی") },
+                    singleLine = true, isError = invalid,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                     trailingIcon = {
                         TextButton(onClick = {
-                            clipboard.getText()?.text?.let {
-                                license = it.trim()
-                                invalid = false
-                            }
+                            clipboard.getText()?.text?.let { license = it.trim(); invalid = false }
                         }) { Text("چسباندن") }
                     },
                     supportingText = if (invalid) {
                         { Text("کد معتبر نیست. مطمئن شوید کد کامل را وارد کرده‌اید و برای همین گوشی صادر شده.") }
                     } else null,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false,
-                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false),
                     keyboardActions = KeyboardActions(onDone = { activate() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = ready, onClick = ::activate) {
                     Text("فعال‌سازی و ورود")
                 }
-                Text(
-                    "با داشتن کد، فعال‌سازی به اینترنت نیاز ندارد.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            }
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("برای دریافت کد فعال‌سازی، کد زیر را برای پشتیبانی ارسال کنید.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        request, {}, readOnly = true, singleLine = true,
+                        label = { Text("کد درخواست این گوشی") },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                        trailingIcon = {
+                            TextButton(onClick = { clipboard.setText(AnnotatedString(request)); copied = true }) {
+                                Text(if (copied) "کپی شد" else "کپی")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SupportCallButton(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        label = "تماس با پشتیبانی",
+                        showIconWithLabel = true,
+                    )
+                }
             }
         }
     }
 }
 
+@Composable
+fun DemoAccessCard(vm: AppViewModel) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("دموی آفلاین", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("فرم‌ها و پیش‌نمایش پیامک در دسترس‌اند. برای ثبت و ارسال، نسخهٔ کامل را فعال کنید.",
+                style = MaterialTheme.typography.bodyMedium)
+            FilledTonalButton(onClick = { vm.showActivation = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("فعال‌سازی نسخهٔ کامل", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
 
 @Composable
 fun MultipleNamesLicenseDialog(vm: AppViewModel, onDismiss: () -> Unit) {
@@ -238,7 +300,7 @@ fun MultipleNamesLicenseDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("لایسنس چند نام فرستنده") },
+        title = { Text("ارتقا به حرفه‌ای") },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -261,7 +323,7 @@ fun MultipleNamesLicenseDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     TextButton(onClick = { clipboard.setText(AnnotatedString(request)) }) { Text("کپی کد درخواست") }
                     OutlinedTextField(
                         license, { license = it.take(128); invalid = false },
-                        singleLine = true, isError = invalid, label = { Text("کد لایسنس افزونه") },
+                        singleLine = true, isError = invalid, label = { Text("کد حرفه‌ای یا افزونهٔ چند نام") },
                         textStyle = latin, modifier = Modifier.fillMaxWidth(),
                     )
                     if (invalid) {

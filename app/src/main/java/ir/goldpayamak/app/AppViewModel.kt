@@ -28,19 +28,31 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             ?.let { OfflineLicense.requestCode(app.packageName, it) }
     } else null
     var isActivated by mutableStateOf(
-        if (BuildConfig.OFFLINE_LICENSE) isValidOfflineLicense(prefs.offlineLicense) else prefs.isActivated
+        if (BuildConfig.OFFLINE_LICENSE) fullVersionType(prefs.offlineLicense) != null else prefs.isActivated
     )
         private set
     var displayName by mutableStateOf(prefs.displayName)
     var senderNames by mutableStateOf(prefs.senderNames)
         private set
     var canUseMultipleSenderNames by mutableStateOf(
-        !BuildConfig.OFFLINE_LICENSE || isValidOfflineLicense(prefs.multipleNamesLicense, LicenseType.MULTIPLE_NAMES)
+        !BuildConfig.OFFLINE_LICENSE || (isActivated && (
+            fullVersionType(prefs.offlineLicense) == LicenseType.PRO ||
+                isValidOfflineLicense(prefs.multipleNamesLicense, LicenseType.MULTIPLE_NAMES)
+            ))
     )
         private set
 
     val defaultSenderName: String
         get() = if (canUseMultipleSenderNames) senderNames.firstOrNull() ?: displayName else displayName
+
+    var showActivation by mutableStateOf(false)
+
+    fun startOfflineDemo(name: String) {
+        if (displayName.isNotBlank() || name.isBlank()) return
+        prefs.saveDemoName(name)
+        displayName = prefs.displayName
+        senderNames = prefs.senderNames
+    }
 
     val contacts = dao.contacts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val goldMessages = dao.goldMessages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -96,7 +108,11 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun isValidOfflineLicense(license: String, type: LicenseType = LicenseType.APP): Boolean =
         offlineRequestCode?.let { OfflineLicense.verify(BuildConfig.LICENSE_PUBLIC_KEY, it, license, type) } == true
 
+    private fun fullVersionType(license: String): LicenseType? =
+        offlineRequestCode?.let { OfflineLicense.fullVersionType(BuildConfig.LICENSE_PUBLIC_KEY, it, license) }
+
     fun activateMultipleSenderNames(license: String): Boolean {
+        if (isActivated && fullVersionType(license) == LicenseType.PRO) return activateOffline(displayName, license)
         if (!isActivated || !isValidOfflineLicense(license, LicenseType.MULTIPLE_NAMES)) return false
         prefs.multipleNamesLicense = license
         canUseMultipleSenderNames = true
@@ -110,43 +126,70 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun activateOffline(name: String, license: String): Boolean {
-        if (!BuildConfig.OFFLINE_LICENSE || name.isBlank() || !isValidOfflineLicense(license)) return false
+        if (!BuildConfig.OFFLINE_LICENSE || name.isBlank()) return false
+        val type = fullVersionType(license) ?: return false
         prefs.saveOfflineLicense(name, license)
+        canUseMultipleSenderNames = type == LicenseType.PRO ||
+            isValidOfflineLicense(prefs.multipleNamesLicense, LicenseType.MULTIPLE_NAMES)
+        showActivation = false
         displayName = prefs.displayName
         senderNames = prefs.senderNames
         isActivated = true
         return true
     }
 
+    private fun requireActivationForSending() {
+        check(isActivated) { "برای ثبت و ارسال پیامک، نسخهٔ کامل را فعال کنید." }
+    }
+
     // ---- درخواست‌ها ----
-    fun sendNew(ring: List<Party>, amount: TransferAmount, onDone: (Long) -> Unit) = guarded {
+    private suspend fun dispatch(requestId: Long) {
+        try {
+            if (BuildConfig.CONFIRMATION_PREVIEW) dao.simulateDelivery(requestId, System.currentTimeMillis())
+            else SendService.start(app, requestId)
+        } catch (e: Exception) {
+            dao.failQueuedMessages(requestId)
+            throw e
+        }
+    }
+
+    fun createConfirmationSample(onDone: (Long) -> Unit) = guarded {
+        check(BuildConfig.CONFIRMATION_PREVIEW)
+        onDone(repo.createConfirmationSample(displayName))
+    }
+
+    fun sendNew(ring: List<Party>, amount: TransferAmount, note: String, onDone: (Long) -> Unit) = guarded {
+        requireActivationForSending()
         checkSenderName(ring[Ring.USER_INDEX].name)
-        val id = repo.createOriginal(ring[Ring.USER_INDEX].name, ring, amount)
-        SendService.start(app, id)
+        val id = repo.createOriginal(ring[Ring.USER_INDEX].name, ring, amount, note)
+        dispatch(id)
         rememberSender(ring[Ring.USER_INDEX].name)
         onDone(id)
     }
 
     fun sendCorrection(parentId: Long, ring: List<Party>, amount: TransferAmount, note: String, onDone: (Long) -> Unit) = guarded {
+        requireActivationForSending()
         checkSenderName(ring[Ring.USER_INDEX].name, parentId)
         val id = repo.createCorrection(parentId, ring[Ring.USER_INDEX].name, ring, amount, note)
-        SendService.start(app, id)
+        dispatch(id)
         rememberSender(ring[Ring.USER_INDEX].name)
         onDone(id)
     }
 
-    fun sendGold(senderName: String, d: GoldData, onDone: (Long) -> Unit) = guarded {
+    fun sendGold(senderName: String, d: GoldData, note: String, onDone: (Long) -> Unit) = guarded {
+        requireActivationForSending()
         checkSenderName(senderName)
-        val id = repo.createGold(senderName, d)
-        SendService.start(app, id)
+        val id = repo.createGold(senderName, d, note)
+        dispatch(id)
         rememberSender(senderName)
         onDone(id)
     }
 
     fun sendGoldCorrection(parentId: Long, senderName: String, d: GoldData, note: String, onDone: (Long) -> Unit) = guarded {
+        requireActivationForSending()
         checkSenderName(senderName, parentId)
         val id = repo.createGoldCorrection(parentId, senderName, d, note)
-        SendService.start(app, id)
+        dispatch(id)
         rememberSender(senderName)
         onDone(id)
     }
@@ -172,14 +215,16 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun cancel(parentId: Long, note: String, onDone: (Long) -> Unit) = guarded {
+        requireActivationForSending()
         val id = repo.createCancel(parentId, note)
-        SendService.start(app, id)
+        dispatch(id)
         onDone(id)
     }
 
     fun retry(requestId: Long) = guarded {
-        dao.resetFailed(requestId, System.currentTimeMillis())
-        SendService.start(app, requestId)
+        requireActivationForSending()
+        repo.queueRetry(requestId)
+        dispatch(requestId)
     }
 
     suspend fun ringOf(id: Long) = repo.ringOf(id)

@@ -11,6 +11,7 @@ import java.util.Base64
 enum class LicenseType(val codePrefix: String, internal val domain: String) {
     APP("", "goldpayamak-license-v1"),
     MULTIPLE_NAMES("MN1.", "goldpayamak-multiple-names-v1"),
+    PRO("PRO1.", "goldpayamak-pro-v1"),
 }
 
 object OfflineLicense {
@@ -30,6 +31,11 @@ object OfflineLicense {
         signer.initSign(privateKey)
         signer.update(payload(type, requestCode))
         return type.codePrefix + urlEncoder.encodeToString(signer.sign())
+    }
+
+    fun fullVersionType(publicKey: String, requestCode: String, license: String): LicenseType? {
+        val type = if (license.trim().startsWith(LicenseType.PRO.codePrefix)) LicenseType.PRO else LicenseType.APP
+        return type.takeIf { verify(publicKey, requestCode, license, it) }
     }
 
     fun isRequestCode(value: String): Boolean = requestFormat.matches(value)

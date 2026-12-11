@@ -40,7 +40,7 @@ class CoreTest {
         assertEquals("حواله زیر اصلاح شد ⚠️\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000)))
         assertEquals("حواله زیر اصلاح شد ⚠️\nجمله\n\nتوضیحات : قیمت عوض شد\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CORRECTION, "جمله", TransferAmount.Toman(120000), "  قیمت عوض شد "))
         assertEquals("حواله زیر کنسل شد ❌️\nجمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.CANCEL, "جمله", TransferAmount.Toman(120000), " "))
-        assertEquals("جمله\n\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.ORIGINAL, "جمله", TransferAmount.Toman(120000), "نباید بیاید"))
+        assertEquals("جمله\n\nتوضیحات : بابت حواله\n۱۲۰,۰۰۰ تومان", MessageText.body(Kind.ORIGINAL, "جمله", TransferAmount.Toman(120000), "بابت حواله"))
     }
 
     @Test fun priceFormatAndParse() {

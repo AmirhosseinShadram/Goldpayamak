@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.rotate
 import ir.goldpayamak.app.AppViewModel
+import ir.goldpayamak.app.BuildConfig
 
 sealed interface Screen {
     data class Form(val parentId: Long?) : Screen
@@ -50,6 +51,7 @@ fun MainShell(vm: AppViewModel) {
 
     BackHandler(enabled = stack.isEmpty() && morePage != null) { morePage = null }
 
+    val demoPurchase: (() -> Unit)? = if (!vm.isActivated) { { vm.showActivation = true } } else null
     val top = stack.lastOrNull()
     if (top != null) {
         Scaffold(topBar = {
@@ -61,15 +63,17 @@ fun MainShell(vm: AppViewModel) {
                     is Screen.ContactHistory -> top.name
                 }) },
                 navigationIcon = { IconButton(onClick = { pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت") } },
-                actions = { SupportCallButton() },
+                actions = { SupportActions(demoPurchase) },
             )
         }) { pad ->
             Box(Modifier.padding(pad)) {
                 when (top) {
-                    is Screen.Form -> FormScreen(vm, top.parentId, onDone = { id ->
-                        stack = if (top.parentId == null) listOf(Screen.Detail(id)) else listOf(Screen.Detail(id))
-                    })
-                    is Screen.GoldForm -> GoldForm(vm, top.parentId, onDone = { id -> stack = listOf(Screen.Detail(id)) })
+                    is Screen.Form -> key(vm.isActivated) {
+                        FormScreen(vm, top.parentId, onDone = { id -> stack = listOf(Screen.Detail(id)) })
+                    }
+                    is Screen.GoldForm -> key(vm.isActivated) {
+                        GoldForm(vm, top.parentId, onDone = { id -> stack = listOf(Screen.Detail(id)) })
+                    }
                     is Screen.Detail -> DetailScreen(vm, top.requestId,
                         onCorrect = { id, gold -> push(if (gold) Screen.GoldForm(id) else Screen.Form(id)) },
                         onOpen = { stack = stack.dropLast(1) + Screen.Detail(it) })
@@ -91,7 +95,7 @@ fun MainShell(vm: AppViewModel) {
                         }
                     } else Text(morePage ?: tabs[tab])
                 },
-                actions = { SupportCallButton() },
+                actions = { SupportActions(demoPurchase) },
                 navigationIcon = {
                     if (morePage != null) IconButton(onClick = { morePage = null }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "بازگشت")
@@ -106,8 +110,12 @@ fun MainShell(vm: AppViewModel) {
         Box(Modifier.padding(pad)) {
             when (tab) {
                 0 -> NewRequestEntry(
+                    demo = if (!vm.isActivated) { { DemoAccessCard(vm) } } else null,
                     onStart = { push(Screen.Form(null)) },
                     onGold = { push(Screen.GoldForm(null)) },
+                    onSample = if (BuildConfig.CONFIRMATION_PREVIEW) {
+                        { vm.createConfirmationSample { stack = listOf(Screen.Detail(it)) } }
+                    } else null,
                 )
                 1 -> HistoryScreen(
                     vm,
@@ -185,6 +193,8 @@ private fun HomeNavigation(selected: Int, onSelect: (Int) -> Unit) {
 private fun NewRequestEntry(
     onStart: () -> Unit,
     onGold: () -> Unit,
+    onSample: (() -> Unit)?,
+    demo: (@Composable () -> Unit)?,
 ) {
     val actionShape = RoundedCornerShape(14.dp)
     LazyColumn(
@@ -192,6 +202,7 @@ private fun NewRequestEntry(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
+        if (demo != null) item { demo() }
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF3EFE3)),
@@ -206,6 +217,14 @@ private fun NewRequestEntry(
                         Text("به گلدپیامک خوش آمدید", style = MaterialTheme.typography.bodyMedium)
                     }
                     Image(painterResource(R.drawable.gold_bars), null, modifier = Modifier.width(118.dp))
+                }
+            }
+        }
+        if (onSample != null) item {
+            ElevatedCard(onClick = onSample, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("آزمایش تأیید حواله", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("باز کردن یک حوالهٔ نمونه با ۳ طرف و پاسخ‌های متفاوت", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

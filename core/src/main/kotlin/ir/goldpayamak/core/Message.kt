@@ -56,7 +56,7 @@ object MessageText {
     ): String = buildString {
         appendPrefix(kind, TRANSFER_CANCEL_PREFIX, TRANSFER_CORRECTION_PREFIX)
         append(sentence).append("\n\n")
-        if (kind != Kind.ORIGINAL && note.isNotBlank()) append(NOTE_LABEL).append(note.trim()).append('\n')
+        if (note.isNotBlank()) append(NOTE_LABEL).append(note.trim()).append('\n')
         if (kind == Kind.CORRECTION && amountChanged) {
             val correctedAmount = when (amount) {
                 is TransferAmount.Toman -> "مبلغ صحیح : ${Price.format(amount.value)}"
@@ -87,8 +87,8 @@ object Planner {
             Planned(p, i == Ring.USER_INDEX, kind, MessageText.body(kind, Ring.sentence(ring, i), amount, note), amount)
         }
 
-    fun original(ring: List<Party>, amount: TransferAmount) =
-        build(Kind.ORIGINAL, ring, amount)
+    fun original(ring: List<Party>, amount: TransferAmount, note: String = "") =
+        build(Kind.ORIGINAL, ring, amount, note)
 
     fun cancel(ring: List<Party>, amount: TransferAmount, note: String = "") =
         build(Kind.CANCEL, ring, amount, note)
@@ -117,7 +117,7 @@ object Planner {
             if (oldIndex != null) matchedOld[oldIndex] = true
             val kind = if (self || oldIndex != null) Kind.CORRECTION else Kind.ORIGINAL
             val message = MessageText.body(
-                kind, Ring.sentence(newRing, i), newAmount, note,
+                kind, Ring.sentence(newRing, i), newAmount, if (kind == Kind.CORRECTION) note else "",
                 amountChanged = oldAmount != newAmount,
             )
             result += Planned(p, self, kind, message, newAmount)

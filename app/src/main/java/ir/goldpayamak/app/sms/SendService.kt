@@ -1,6 +1,7 @@
 package ir.goldpayamak.app.sms
 
 import android.app.Notification
+import ir.goldpayamak.core.smsWithConfirmation
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -49,19 +50,20 @@ class SendService : Service() {
     private suspend fun process(rid: Long) {
         val dao = AppDb.get(this).dao()
         val prefs = Prefs(this)
+        val isTransfer = dao.requestOnce(rid)?.type == "RING"
         val list = dao.pendingOf(rid)
         for ((i, m) in list.withIndex()) {
-            sendOne(m, prefs.subId)
+            sendOne(m, prefs.subId, isTransfer)
             if (i < list.lastIndex) delay(SMS_INTERVAL_MILLIS)
         }
     }
 
-    private suspend fun sendOne(m: MessageEntity, subId: Int) {
+    private suspend fun sendOne(m: MessageEntity, subId: Int, isTransfer: Boolean) {
         val dao = AppDb.get(this).dao()
         val now = System.currentTimeMillis()
         try {
             val sm = smsManager(subId)
-            val parts = sm.divideMessage(m.text)
+            val parts = sm.divideMessage(smsWithConfirmation(m.text, m.trackingCode.takeIf { isTransfer }))
             dao.markSending(m.id, "SENDING", parts.size, now)
             val sentPi = pending(m.id, ACTION_SENT, 0)
             val delPi = pending(m.id, ACTION_DELIVERED, 1)

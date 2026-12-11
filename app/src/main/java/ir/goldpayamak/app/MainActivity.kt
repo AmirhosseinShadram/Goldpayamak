@@ -13,6 +13,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import ir.goldpayamak.app.ui.AuthScreen
 import ir.goldpayamak.app.ui.MainShell
 
@@ -51,7 +53,17 @@ class MainActivity : ComponentActivity() {
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(Modifier.fillMaxSize()) {
-                        if (!vm.isActivated) AuthScreen(vm) else MainShell(vm)
+                        if (!vm.isActivated && (!BuildConfig.OFFLINE_LICENSE || vm.displayName.isBlank())) {
+                            AuthScreen(vm)
+                        } else {
+                            MainShell(vm)
+                            if (vm.showActivation && !vm.isActivated) {
+                                Dialog(
+                                    onDismissRequest = { vm.showActivation = false },
+                                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                                ) { AuthScreen(vm) }
+                            }
+                        }
                         vm.errorMsg?.let { m ->
                             AlertDialog(
                                 onDismissRequest = { vm.errorMsg = null },

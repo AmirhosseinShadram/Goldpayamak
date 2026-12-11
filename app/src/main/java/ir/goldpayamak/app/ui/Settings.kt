@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import ir.goldpayamak.app.AppViewModel
+import ir.goldpayamak.app.BuildConfig
 import ir.goldpayamak.core.Digits
 
 data class Sim(val subId: Int, val label: String)
@@ -63,6 +64,9 @@ fun SettingsScreen(vm: AppViewModel) {
                 RadioButton(selected = subId == s.subId, onClick = { subId = s.subId; vm.prefs.subId = s.subId })
                 Text(s.label)
             }
+        }
+        if (vm.isActivated && !BuildConfig.CONFIRMATION_PREVIEW) {
+            AutomaticSmsConsent(showWhenGranted = true)
         }
         HorizontalDivider()
         OutlinedButton(onClick = { confirmClear = true }, colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import ir.goldpayamak.app.AppViewModel
+import ir.goldpayamak.app.BuildConfig
 import ir.goldpayamak.core.*
 
 class Slot(name: String = "", phone: String = "") {
@@ -98,7 +99,7 @@ fun FormScreen(vm: AppViewModel, parentId: Long?, onDone: (Long) -> Unit) {
     } else emptyList()
     val previous = oldAmount
     val plan = if (errors.isEmpty() && amount != null) {
-        if (parentId == null) Planner.original(ring, amount)
+        if (parentId == null) Planner.original(ring, amount, note)
         else if (previous != null) oldRing?.let { Planner.correction(it, previous, ring, amount, note) }
         else null
     } else null
@@ -108,7 +109,7 @@ fun FormScreen(vm: AppViewModel, parentId: Long?, onDone: (Long) -> Unit) {
     fun doSend() {
         val p = amount ?: return
         sending = true
-        if (parentId == null) vm.sendNew(ring, p, onDone) else vm.sendCorrection(parentId, ring, p, note, onDone)
+        if (parentId == null) vm.sendNew(ring, p, note, onDone) else vm.sendCorrection(parentId, ring, p, note, onDone)
     }
 
     // گوشی دو‌سیم‌کارته بدون سیم پیش‌فرض پیامک: قبل از ارسال از کاربر می‌پرسیم (انتخاب در تنظیمات ذخیره می‌شود)
@@ -125,6 +126,10 @@ fun FormScreen(vm: AppViewModel, parentId: Long?, onDone: (Long) -> Unit) {
     }
 
     fun requestSend() {
+        if (BuildConfig.CONFIRMATION_PREVIEW) {
+            doSend()
+            return
+        }
         val smsOk = ContextCompat.checkSelfPermission(ctx, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
         if (smsOk) sendOrAskSim() else {
             val perms = buildList {
@@ -142,6 +147,19 @@ fun FormScreen(vm: AppViewModel, parentId: Long?, onDone: (Long) -> Unit) {
         }
         if (parentId != null) item {
             OutlinedTextField(note, { note = it }, label = { Text("توضیحات اصلاحیه (در پیامک هم می‌رود)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+        }
+        if (parentId == null && !vm.isActivated) item {
+            OutlinedButton(
+                onClick = {
+                    slots.clear()
+                    slots.addAll(listOf(Slot("طرف اول نمونه", "09000000001"), Slot("طرف سوم نمونه", "09000000002")))
+                    goldUnit = false
+                    priceText = "12000000"
+                    gramsText = ""
+                    note = "حوالهٔ آزمایشی"
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("پر کردن با دادهٔ نمونه") }
         }
         // ترتیب نمایش: طرف ۱، طرف ۲ (شما)، طرف ۳، ...
         items(slots.size + 1) { row ->
@@ -201,6 +219,12 @@ fun FormScreen(vm: AppViewModel, parentId: Long?, onDone: (Long) -> Unit) {
                 }
             }
         }
+        if (parentId == null) item {
+            OutlinedTextField(
+                note, { note = it }, label = { Text("توضیحات (اختیاری)") },
+                modifier = Modifier.fillMaxWidth(), minLines = 2,
+            )
+        }
         if (errors.isNotEmpty()) item { errors.forEach { Text("• $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
         item {
             Button(onClick = { confirm = true }, enabled = plan != null && !sending, modifier = Modifier.fillMaxWidth()) {
@@ -215,8 +239,10 @@ fun FormScreen(vm: AppViewModel, parentId: Long?, onDone: (Long) -> Unit) {
 
     if (confirm && plan != null) MessagePreviewDialog(
         plan = plan,
+        isTransfer = true,
         onDismiss = { confirm = false },
-        onSend = { confirm = false; requestSend() },
+        onSend = if (vm.isActivated) { { confirm = false; requestSend() } } else null,
+        onPurchase = if (!vm.isActivated) { { vm.showActivation = true } } else null,
     )
 
     simChoices?.let { sims ->

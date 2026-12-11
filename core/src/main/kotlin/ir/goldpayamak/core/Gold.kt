@@ -23,13 +23,13 @@ object Gold {
     fun body(userName: String, kind: Kind, d: GoldData, note: String = ""): String = buildString {
         with(MessageText) { appendPrefix(kind) }
         append(sentence(userName, d))
-        if (kind != Kind.ORIGINAL && note.isNotBlank()) append("\n\n").append(MessageText.NOTE_LABEL).append(note.trim())
+        if (note.isNotBlank()) append("\n\n").append(MessageText.NOTE_LABEL).append(note.trim())
     }
 
     private fun planned(userName: String, kind: Kind, d: GoldData, note: String = "") =
         Planned(d.party, false, kind, body(userName, kind, d, note))
 
-    fun original(userName: String, d: GoldData) = listOf(planned(userName, Kind.ORIGINAL, d))
+    fun original(userName: String, d: GoldData, note: String = "") = listOf(planned(userName, Kind.ORIGINAL, d, note))
 
     fun cancel(userName: String, old: GoldData, note: String = "") = listOf(planned(userName, Kind.CANCEL, old, note))
 
