@@ -2,6 +2,14 @@
 
 اپ اندروید برای ثبت درخواست و ارسال مستقیم پیامک از سیم‌کارت خود گوشی، بدون پنل و API.
 
+## آخرین نسخهٔ اندروید · ۱.۱۰.۴۷
+
+[دانلود فایل نصب Goldpayamak-1.10.47.apk](https://github.com/AmirhosseinShadram/Goldpayamak/releases/download/v1.10.47/Goldpayamak-1.10.47.apk) · [صفحهٔ انتشار ۱.۱۰.۴۷](https://github.com/AmirhosseinShadram/Goldpayamak/releases/tag/v1.10.47)
+
+شمارهٔ ساخت فایل نصب `67` است. کد منبع موجود در این شاخه و آرشیو سورس خودکار گیت‌هاب برای این انتشار، مربوط به نسخهٔ ۱.۱۰.۲۶ است.
+
+## ساخت از سورس
+
 - `core/` منطق خالص (ساخت متن حلقه‌ای پیام‌ها، قیمت، تاریخ شمسی) + تست واحد: `./gradlew :core:test`
 - `app/` اپ اندروید (Compose + Room). ساخت APK: `./gradlew :app:assembleRelease`
 - `app/signing.jks` کلید امضای ثابت (رمز: `android`). عمداً در مخزن است تا هر نسخهٔ جدید روی نسخهٔ قبلی نصب شود و داده‌های محلی کاربر پاک نشود.
