@@ -1,0 +1,6 @@
+android/build/
+web-app/dist/
+*.jks
+*.keystore
+.env
+.env.*
