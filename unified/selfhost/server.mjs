@@ -6,7 +6,7 @@ import {randomBytes} from 'node:crypto';
 import {openDB,d1,owner,normalize,emailOK,passwordOK,passwordHash,matches,identity,setPassword,digest} from './db.mjs';
 import worker from './build/worker.mjs';
 const root=fileURLToPath(new URL('./build/web/',import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json'};
 const ttl=7*86400000;
 export function makeServer({db,origin}){
  origin=new URL(origin).origin;

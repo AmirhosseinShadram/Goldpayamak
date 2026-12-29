@@ -11,11 +11,11 @@ const senderCard = get("sender-card");
 const dialog = get("dialog");
 const versions = (entry) => [entry, ...entry.revisions];
 const captions = { home: "گلدپیامک", transfer: "حواله‌ها", gold: "طلایی", report: "گزارش", more: "بیشتر",
-  contacts: "مخاطبین", settings: "تنظیمات", order: "سفارش اپ اختصاصی", preview: "پیش‌نمایش پیامک", detail: "جزئیات درخواست", admin: "پنل سوپرادمین" };
+  contacts: "مخاطبین", settings: "تنظیمات", order: "درباره ما و پشتیبانی", preview: "پیش‌نمایش پیامک", detail: "جزئیات درخواست", admin: "پنل سوپرادمین" };
 const primaryViews = ["home", "transfer", "gold", "report", "more"];
 const moreViews = ["contacts", "settings", "order", "admin"];
 const initial = location.hash.slice(1);
-let route = { page: primaryViews.includes(initial) ? initial : "home", back: "" };
+let route = { page: (primaryViews.includes(initial) || initial === "order") ? initial : "home", back: initial === "order" ? "more" : "" };
 let entries = loadEntries(account ? account.data.entries : read(keys.entries, []));
 let contacts = account ? account.data.contacts : read(keys.contacts, []);
 if (!Array.isArray(contacts)) contacts = [];
@@ -117,6 +117,7 @@ function render() {
   get("page-title").textContent = page === "form"
     ? (active.kind === "correction" ? (active.mode === "transfer" ? "اصلاحیه حواله" : "اصلاحیه طلایی") : (active.mode === "transfer" ? "حواله جدید" : "طلایی جدید"))
     : captions[page];
+  get("app-header").hidden = page === "order";
   get("brand-mark").hidden = page !== "home";
   get("back").hidden = primaryViews.includes(page);
   get("nav").hidden = !primaryViews.includes(page) && !moreViews.includes(page);
@@ -936,10 +937,10 @@ document.querySelectorAll("[data-go]").forEach((node) => node.addEventListener("
 document.querySelectorAll("[data-new]").forEach((node) => node.addEventListener("click", () => startForm(node.dataset.new)));
 get("list-new").addEventListener("click", () => startForm(route.page));
 get("list-search").addEventListener("input", () => renderList(route.page));
-get("support").addEventListener("click", () => {
-  const call = el("a", "تماس با پشتیبانی", "button outline");
-  call.href = "tel:09123399729";
-  openDialog("پشتیبانی", [call], [closeButton()]);
+get("support").addEventListener("click", () => go("order"));
+get("order-back").addEventListener("click", () => {
+  if (route.depth) history.back();
+  else go(route.back || "more");
 });
 get("add-party").addEventListener("click", () => {
   if (partyList.querySelectorAll(".party").length >= 9) return;

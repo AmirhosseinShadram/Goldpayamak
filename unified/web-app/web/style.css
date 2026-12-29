@@ -350,3 +350,196 @@ dialog.status-sheet #dialog-body { display: grid; gap: 8px; min-height: 0; overf
 .sync-banner.failed {background:var(--danger-soft);color:var(--danger);}
 .sync-banner span {flex:1;}
 .sync-banner .button {font-size:.8rem;min-height:32px;padding:3px 8px;}
+
+/* About / support uses the company page's original Checkbot design.
+   The palette, fonts and layout are scoped to this single screen. */
+@font-face { font-family: GPCompanyShabnam; src: url("./assets/Shabnam.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: GPCompanyShabnam; src: url("./assets/Shabnam-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+#order.app-order {
+  --font-scale: 1; --page-gutter: clamp(18px, 3.5vw, 46px);
+  --text: #162a3a; --canvas: #f0f4f7; --glow: #e6f0f6;
+  --inset: #f6f9fb; --surface: #fff; --bubble: #f9fbfd;
+  --line: #c9d7e1; --accent: #205a79; --muted: #516779;
+  --highlight: #e2eef5; --amount: #6f4a12;
+  font: .875rem/1.6 GPCompanyShabnam, "Segoe UI", Roboto, "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+  color: var(--text);
+}
+:root[data-theme="dark"] #order.app-order {
+  --text: #e8eff5; --canvas: #101923; --glow: #192b3a;
+  --inset: #111b26; --surface: #15212e; --bubble: #1b2938;
+  --line: #2c4052; --accent: #a0d8ec; --muted: #a9bac9;
+  --highlight: #25384a; --amount: #fce1ab;
+}
+:root[data-size="small"] #order.app-order { --font-scale: .9; }
+:root[data-size="large"] #order.app-order { --font-scale: 1.15; }
+body:has(#shell:not([hidden]) #order:not([hidden])) { background: radial-gradient(ellipse at 0% 0%, #e6f0f6 0%, #f0f4f7 54%) fixed; }
+:root[data-theme="dark"] body:has(#shell:not([hidden]) #order:not([hidden])) { background: radial-gradient(ellipse at 0% 0%, #192b3a 0%, #101923 54%) fixed; }
+#shell:has(#order:not([hidden])) { width: min(100%, 685px); }
+#shell:has(#order:not([hidden])) #nav { width: min(100%, 685px); }
+#order h1, #order h2 { font-weight: 700; }
+#order :focus-visible { outline-color: var(--accent); }
+#order .back-control {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--accent);
+  background: var(--bubble);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  direction: ltr;
+  -webkit-tap-highlight-color: transparent;
+}
+#order .back-control:hover, #order .back-control:active {
+  border-color: var(--accent);
+  background: var(--highlight);
+}
+#order .back-arrow {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#order .order-back {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+#order.app-order {
+  --order-accent: var(--amount);
+  width: min(100%, 685px);
+  margin-inline: auto;
+  padding: 22px var(--page-gutter) 20px;
+}
+#order .order-header {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 24px;
+  direction: ltr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+}
+#order .order-header h1 {
+  direction: rtl;
+  text-align: left;
+  font-size: clamp(1.0625rem, calc(3.4vw * var(--font-scale)), 1.375rem);
+}
+#order .order-headset {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 19px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+}
+#order .order-headset::before, #order .order-headset::after {
+  position: absolute;
+  bottom: -2px;
+  width: 4px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  content: "";
+}
+#order .order-headset::before { left: -2px; }
+#order .order-headset::after { right: -2px; }
+#order .order-header > .order-headset { color: var(--muted); justify-self: center; }
+#order .order-content { display: grid; gap: 12px; margin-top: 14px; }
+#order .order-card {
+  display: grid;
+  gap: 12px;
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--surface);
+}
+#order .order-card h2 { font-size: 1.0625rem; }
+#order .order-card p { color: var(--muted); line-height: 1.95; }
+#order .order-number { color: var(--text); font-weight: 700; white-space: nowrap; }
+#order .order-call {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 49px;
+  padding: 7px 12px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--order-accent);
+  background: var(--inset);
+  text-decoration: none;
+  font-weight: 700;
+}
+#order .order-call:hover { background: var(--highlight); }
+#order .order-company-brand {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 7px;
+  padding-block: 5px 12px;
+}
+#order .order-company-logo {
+  display: block;
+  width: 112px;
+  height: 112px;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 22px;
+  background: #101923;
+}
+#order .order-company-brand h2 {
+  font-size: clamp(1.125rem, 3.8vw, 1.45rem);
+  overflow-wrap: anywhere;
+}
+#order .order-company-brand p { font-size: .8125rem; }
+#order .order-company .order-product {
+  color: var(--text);
+  text-align: center;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+#order .order-registry { margin: 0; display: grid; }
+#order .order-registry > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+#order .order-registry dt { color: var(--muted); }
+#order .order-registry dd { margin: 0; color: var(--text); font-weight: 700; }
+#order .order-services {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 1.35em;
+  color: var(--muted);
+  line-height: 1.85;
+}
+#order .order-services li::marker { color: var(--accent); }
+#order .order-card .order-call { flex-wrap: wrap; border-radius: 12px; }
+#order .order-card .order-call .order-number { color: var(--order-accent); font-size: .875rem; }
+
+
+@media (max-width: 680px), (max-width: 1000px) and (pointer: coarse) { #order.app-order { padding-top: 12px; } }

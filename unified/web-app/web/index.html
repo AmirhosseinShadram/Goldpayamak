@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#f7f6f1">
   <title>گلدپیامک</title>
   <link rel="icon" href="./assets/gold_bars.svg">
-  <link rel="stylesheet" href="./style.css?v=20261229-admin-fix">
-  <script type="module" src="./account.mjs?v=20261229-admin-fix"></script>
+  <link rel="stylesheet" href="./style.css?v=20261229-about-support">
+  <script type="module" src="./account.mjs?v=20261229-about-support"></script>
 </head>
 <body>
   <section id="login" class="login-page" aria-labelledby="login-title">
@@ -22,13 +22,13 @@
     </div>
   </section>
   <div id="shell" class="shell" hidden>
-    <header class="top">
+    <header id="app-header" class="top">
       <div class="top-title">
         <button id="back" type="button" class="icon-button" aria-label="بازگشت" hidden><span class="icon icon-back"></span></button>
         <img id="brand-mark" class="brand-mark" src="./assets/gold_bars.svg" alt="" width="50" height="35">
         <h1 id="page-title">گلدپیامک</h1>
       </div>
-      <button id="support" type="button" class="icon-button support" aria-label="پشتیبانی"><span class="icon icon-support"></span></button>
+      <button id="support" type="button" class="icon-button support" aria-label="درباره ما و پشتیبانی"><span class="icon icon-support"></span></button>
     </header>
     <div id="sync-banner" class="sync-banner" role="status" hidden><span id="sync-message"></span><button id="sync-retry" type="button" class="button text" hidden>تلاش مجدد</button><button id="sync-backup" type="button" class="button text" hidden>خروجی داده‌ها</button></div>
     <main id="main">
@@ -123,7 +123,7 @@
         <button id="legacy-import" type="button" class="more-item" hidden>انتقال سوابق قبلی مرورگر</button>
         <button type="button" class="more-item" data-go="contacts"><span class="icon icon-person"></span>مخاطبین</button>
         <button type="button" class="more-item" data-go="settings"><span class="icon icon-settings"></span>تنظیمات</button>
-        <button type="button" class="more-item" data-go="order"><span class="icon icon-tool"></span>سفارش اپ اختصاصی</button>
+        <button type="button" class="more-item" data-go="order"><span class="icon icon-support"></span>درباره ما و پشتیبانی</button>
       </section>
       <section id="admin" class="page stack" hidden>
         <div class="record admin-head">
@@ -146,10 +146,41 @@
         <h2>سیم‌کارت ارسال</h2><p>سیم‌کارت را در برنامهٔ پیامک گوشی انتخاب کنید.</p>
         <hr><button id="erase" type="button" class="button outline danger">پاک کردن داده‌های حساب</button>
       </section>
-      <section id="order" class="page stack" hidden>
-        <div class="record"><h2>ساخته شده توسط <bdi>Amirsh</bdi></h2><p>اگر ایدهٔ جدیدی دارید یا می‌خواهید کارتان راحت‌تر شود، می‌توانید هر اپی را که نیاز دارید سفارش بدهید.</p></div>
-        <a class="button outline wide" href="tel:09123399729"><span class="icon icon-support"></span>تماس برای سفارش</a>
-      </section>
+      <section id="order" class="page app-order" hidden aria-labelledby="order-title">
+      <header class="order-header">
+        <button id="order-back" type="button" class="order-back back-control" aria-label="بازگشت"><svg class="back-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
+        <h1 id="order-title">درباره ما و پشتیبانی</h1>
+        <span class="order-headset" aria-hidden="true"></span>
+      </header>
+      <div class="order-content">
+        <section class="order-card order-company" aria-labelledby="order-credit">
+          <div class="order-company-brand">
+            <img class="order-company-logo" src="./assets/pishgam-sepid.webp" alt="لوگوی نوآوران فناوری پیشگام سپید" width="112" height="112" loading="lazy" decoding="async">
+            <h2 id="order-credit">نوآوران فناوری پیشگام سپید</h2>
+            <p>سهامی خاص | توسعه فناوری و راهکارهای نرم‌افزاری</p>
+          </div>
+          <p class="order-product">گلدپیامک، محصول شرکت نوآوران فناوری پیشگام سپید است.</p>
+          <dl class="order-registry">
+            <div><dt>تاریخ تأسیس</dt><dd><bdi dir="ltr">۱۴۰۴/۰۲/۲۳</bdi></dd></div>
+            <div><dt>شماره ثبت</dt><dd><bdi dir="ltr">۶۵۱۳۷۸</bdi></dd></div>
+            <div><dt>شناسه ملی شرکت</dt><dd><bdi dir="ltr">۱۴۰۱۴۴۳۴۷۷۸</bdi></dd></div>
+          </dl>
+        </section>
+        <section class="order-card" aria-labelledby="order-services-title">
+          <h2 id="order-services-title">حوزه فعالیت شرکت</h2>
+          <ul class="order-services">
+            <li>طراحی و توسعه اپلیکیشن و نرم‌افزار</li>
+            <li>تجارت الکترونیک و فروشگاه اینترنتی</li>
+            <li>خدمات فنی، مهندسی و مشاوره فناوری</li>
+          </ul>
+        </section>
+        <section class="order-card" aria-labelledby="order-support-title">
+          <h2 id="order-support-title">پشتیبانی و سفارش نرم‌افزار</h2>
+          <p>برای دریافت پشتیبانی گلدپیامک یا سفارش نرم‌افزار اختصاصی متناسب با نیاز کسب‌وکار خود با ما تماس بگیرید.</p>
+          <a class="order-call" href="tel:+989337526055"><span class="order-headset" aria-hidden="true"></span><span>تماس با پشتیبانی</span><bdi class="order-number" dir="ltr">۰۹۳۳۷۵۲۶۰۵۵</bdi></a>
+        </section>
+      </div>
+    </section>
     </main>
     <nav id="nav" class="nav" aria-label="بخش‌های برنامه">
       <button type="button" data-go="home"><span class="icon icon-home"></span>خانه</button>
