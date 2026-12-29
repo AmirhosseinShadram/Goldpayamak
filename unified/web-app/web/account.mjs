@@ -193,9 +193,9 @@ async function boot() {
   $('account-email').textContent=session.user.email;
   $('account-names').textContent=session.user.role==='superadmin'?'سوپرادمین · دسترسی کامل به مدیریت':session.user.names.length?'نام‌های مجاز: '+session.user.names.join('، '):'هنوز نام مجازی تعیین نشده است.';
   installAdmin(adapter);
-  await import('./app.mjs?v=20261229-unified');
+  await import('./app.mjs?v=20261229-admin-fix');
   $('login').hidden=true;$('shell').hidden=false;
- } catch(e){showLogin(e.message??'ورود ممکن نیست.',e.status??503);}
+ } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
 }
 $('login-retry').onclick=()=>location.reload();
 await boot();
