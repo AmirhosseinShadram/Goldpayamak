@@ -1,0 +1,11 @@
+**
+!web-app/
+!web-app/**
+!selfhost/
+!selfhost/**
+selfhost/build/
+selfhost/state/
+web-app/dist/
+**/*.sqlite*
+**/node_modules/
+**/.git/

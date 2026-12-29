@@ -41,3 +41,6 @@ export ANDROID_HOME=/path/to/android-sdk
 bash build.sh
 ```
 The script builds and verifies a separately installable test APK. To sign for production, set GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD securely. Do not commit those values or the private key. The current APK is installed alongside the old app as ir.goldpayamak.unified. For moving hosting, change the trusted origin in MainActivity.java and rebuild.
+
+## Independent VPS
+See [selfhost/README.md](selfhost/README.md) for the independent Node/SQLite login and database, migration, Docker Compose and Caddy HTTPS. The previous Sites deployment is not required after the domain is moved. Do not commit database exports or credentials.
