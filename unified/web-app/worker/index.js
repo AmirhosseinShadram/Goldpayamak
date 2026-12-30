@@ -47,7 +47,7 @@ function messagesOk(m) {
 function immutableVersion(old,v) {
  return old.id===v.id&&old.at===v.at&&old.mode===v.mode&&old.kind===v.kind&&eq(old.request,v.request)&&old.messages.length===v.messages.length&&old.messages.every((m,i)=>m.name===v.messages[i].name&&m.phone===v.messages[i].phone&&m.body===v.messages[i].body);
 }
-function validateEntries(next,old,actor,legacy=false) {
+function validateEntries(next,old,actor,{legacy,local}) {
  if(!Array.isArray(next)||next.length>5000) return false;
  const prior=new Map(old.map(e=>[e.id,e])); const ids=new Set();
  for(const entry of next) {
@@ -74,16 +74,11 @@ function validateEntries(next,old,actor,legacy=false) {
    if(i&&list[i-1].messages.some(m=>['queued','sending'].includes(m.status)))return false;
    if(v.kind!==(i? (v.kind==='cancel'?'cancel':'correction'):'original') || (i&&list[i-1].kind==='cancel')) return false;
    if(!requestOk(v.request,entry.mode)) return false;
-   const localRules=Array.isArray(actor.partyNames);
-   if(localRules&&v.kind==='cancel'){
+   if(local&&v.kind==='cancel'){
     const previousRequest=list[i-1].request;
     if(!eq(v.request,{...previousRequest,note:v.request.note}))return false;
-   }else{
-    if(actor.role!=='superadmin'&&!actor.names.includes(v.request.sender.trim().normalize('NFC')))return false;
-    if(localRules){
-     const parties=entry.mode==='gold'?[v.request.name]:v.request.parties.map(p=>p.name);
-     if(parties.some(name=>!actor.partyNames.includes(name.trim().normalize('NFC'))))return false;
-    }
+   }else if(actor.role!=='superadmin'&&!actor.names.includes(v.request.sender.trim().normalize('NFC'))){
+    return false;
    }
    try {
     const generated=prepare(v.request,v.kind,i?list[i-1].request:null);
@@ -103,8 +98,8 @@ async function saveBucket(env,actor,body) {
  const prior=await env.DB.prepare('SELECT value_json,revision FROM gp_data WHERE user_id=? AND bucket=?').bind(actor.id,bucket).first();
  if((prior?.revision??0)!==revision) return fail(409,'اطلاعات در دستگاه دیگری تغییر کرده است. صفحه را تازه کنید.');
  const old=prior?JSON.parse(prior.value_json):defaults[bucket];
- const valid=bucket==='entries'?validateEntries(value,old,actor,legacy===true&&old.length===0):bucket==='contacts'?validateContacts(value):validatePreferences(value);
- if(!valid) return fail(400,'اطلاعات یا نام یکی از طرف‌های درخواست مجاز نیست.');
+ const valid=bucket==='entries'?validateEntries(value,old,actor,{legacy:legacy===true&&old.length===0,local:!!env.localActor}):bucket==='contacts'?validateContacts(value):validatePreferences(value);
+ if(!valid) return fail(400,'اطلاعات یا نام فرستنده مجاز نیست.');
  const result=prior
   ? await env.DB.prepare('UPDATE gp_data SET value_json=?,revision=revision+1 WHERE user_id=? AND bucket=? AND revision=?').bind(encoded,actor.id,bucket,revision).run()
   : await env.DB.prepare('INSERT OR IGNORE INTO gp_data(user_id,bucket,value_json,revision) VALUES(?,?,?,1)').bind(actor.id,bucket,encoded).run();

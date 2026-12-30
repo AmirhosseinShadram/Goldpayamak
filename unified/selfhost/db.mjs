@@ -34,7 +34,7 @@ function schema(db){
   user_id TEXT PRIMARY KEY NOT NULL, phone TEXT NOT NULL UNIQUE, role TEXT NOT NULL CHECK(role IN ('superadmin','user')),
   label TEXT NOT NULL, names_json TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
   created_at INTEGER NOT NULL, password_hash TEXT, registered INTEGER NOT NULL CHECK(registered IN (0,1)),
-  party_names_json TEXT NOT NULL DEFAULT '[]', archived_at INTEGER, last_seen_at INTEGER
+  archived_at INTEGER, last_seen_at INTEGER
  );
  CREATE UNIQUE INDEX IF NOT EXISTS gp_single_owner ON gp_identities(role) WHERE role='superadmin';
  CREATE TABLE IF NOT EXISTS gp_data(user_id TEXT NOT NULL,bucket TEXT NOT NULL,value_json TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,bucket));
@@ -42,7 +42,6 @@ function schema(db){
  CREATE INDEX IF NOT EXISTS gp_sessions_user ON gp_sessions(user_id);
  `);
  const identityColumns=new Set(db.prepare('PRAGMA table_info(gp_identities)').all().map(column=>column.name));
- if(!identityColumns.has('party_names_json'))db.exec("ALTER TABLE gp_identities ADD COLUMN party_names_json TEXT NOT NULL DEFAULT '[]'");
  if(!identityColumns.has('archived_at'))db.exec('ALTER TABLE gp_identities ADD COLUMN archived_at INTEGER');
  if(!identityColumns.has('last_seen_at'))db.exec('ALTER TABLE gp_identities ADD COLUMN last_seen_at INTEGER');
  if(!db.prepare('PRAGMA table_info(gp_sessions)').all().some(column=>column.name==='last_seen_at')){
@@ -148,7 +147,7 @@ export async function configureOwner(db,phone,password){
  });
 }
 
-export async function saveMember(db,{id,phone,label,names,partyNames,enabled,password}){
+export async function saveMember(db,{id,phone,label,names,enabled,password}){
  const hash=password?await passwordHash(password):null;
  return transaction(db,()=>{
   const previous=id?db.prepare("SELECT * FROM gp_identities WHERE user_id=? AND role='user' AND archived_at IS NULL").get(id):null;
@@ -156,11 +155,11 @@ export async function saveMember(db,{id,phone,label,names,partyNames,enabled,pas
   const numberOwner=db.prepare('SELECT user_id FROM gp_identities WHERE phone=?').get(phone);
   if(numberOwner&&numberOwner.user_id!==previous?.user_id)return 409;
   if(!previous){
-   db.prepare("INSERT INTO gp_identities(user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered,party_names_json) VALUES(?,?,'user',?,?,?,?,?,0,?)")
-    .run(randomUUID(),phone,label,JSON.stringify(names),Number(enabled),Date.now(),hash,JSON.stringify(partyNames));
+   db.prepare("INSERT INTO gp_identities(user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered) VALUES(?,?,'user',?,?,?,?,?,0)")
+    .run(randomUUID(),phone,label,JSON.stringify(names),Number(enabled),Date.now(),hash);
   }else{
-   db.prepare('UPDATE gp_identities SET phone=?,label=?,names_json=?,party_names_json=?,enabled=?,password_hash=? WHERE user_id=?')
-    .run(phone,label,JSON.stringify(names),JSON.stringify(partyNames),Number(enabled),hash??previous.password_hash,id);
+   db.prepare('UPDATE gp_identities SET phone=?,label=?,names_json=?,enabled=?,password_hash=? WHERE user_id=?')
+    .run(phone,label,JSON.stringify(names),Number(enabled),hash??previous.password_hash,id);
    if(hash||!enabled||phone!==previous.phone)db.prepare('DELETE FROM gp_sessions WHERE user_id=?').run(id);
   }
   return 200;

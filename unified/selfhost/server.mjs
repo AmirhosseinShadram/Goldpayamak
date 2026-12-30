@@ -13,7 +13,7 @@ const root=fileURLToPath(new URL('./build/web/',import.meta.url));
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json'};
 const ttl=7*86400000;
 const onlineWindow=90000;
-const publicAccount=row=>({id:row.user_id,phone:row.phone,label:row.label,role:row.role,names:cleanNames(JSON.parse(row.names_json)),partyNames:cleanNames(JSON.parse(row.party_names_json)),enabled:row.enabled===1,registered:row.registered===1,createdAt:row.created_at});
+const publicAccount=row=>({id:row.user_id,phone:row.phone,label:row.label,role:row.role,names:cleanNames(JSON.parse(row.names_json)),enabled:row.enabled===1,registered:row.registered===1,createdAt:row.created_at});
 const validUserId=id=>typeof id==='string'&&id.length>0&&id.length<=100;
 
 async function sendBackup(db,res){
@@ -93,17 +93,16 @@ export function makeServer({db,origin}){
   if(pathname==='/api/admin/users'&&req.method==='PUT'){
    const b=JSON.parse(body),phone=normalizePhone(b?.phone),id=b?.id;
    const label=typeof b?.label==='string'?b.label.trim():'',names=cleanNames(b?.names);
-   const partyNames=cleanNames(b?.partyNames);
    const password=b?.password;
    if(!phone||!label||label.length>80||typeof b.enabled!=='boolean'||(id!==undefined&&!validUserId(id))||
-      !Array.isArray(b.names)||b.names.length!==names.length||!Array.isArray(b.partyNames)||b.partyNames.length!==partyNames.length||(!id&&!passwordOK(password))||
+      !Array.isArray(b.names)||b.names.length!==names.length||(!id&&!passwordOK(password))||
       (password!==undefined&&!passwordOK(password))){
     return reply(400,{error:'شماره موبایل، نام، نام‌های مجاز یا رمز عبور معتبر نیست.'});
    }
    if(hashing)return reply(429,{error:'کمی بعد دوباره تلاش کنید.'});
    hashing=!!password;
    try{
-    const status=await saveMember(db,{id,phone,label,names,partyNames,enabled:b.enabled,password});
+    const status=await saveMember(db,{id,phone,label,names,enabled:b.enabled,password});
     if(status===409)return reply(409,{error:'این شماره موبایل قبلاً ثبت شده است.'});
     if(status===404)return reply(404,{error:'کاربر پیدا نشد.'});
     return reply(200,{ok:true});

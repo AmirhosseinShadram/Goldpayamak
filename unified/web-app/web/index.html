@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#f7f6f1">
   <title>گلدپیامک</title>
   <link rel="icon" href="./assets/gold_bars.svg">
-  <link rel="stylesheet" href="./style.css?v=20261230-account-management">
-  <script type="module" src="./account.mjs?v=20261230-account-management"></script>
+  <link rel="stylesheet" href="./style.css?v=20261230-sender-only">
+  <script type="module" src="./account.mjs?v=20261230-sender-only"></script>
 </head>
 <body>
   <section id="login" class="login-page" aria-labelledby="login-title">
@@ -135,6 +135,10 @@
             <button id="admin-backup" type="button" class="button outline" hidden>بکاپ کامل اپ</button>
             <button id="admin-logout" type="button" class="button text" hidden>خروج از حساب</button>
           </div>
+        </div>
+        <div id="admin-views" class="segmented" role="group" aria-label="نمایش حساب‌ها" hidden>
+          <button type="button" data-view="users" aria-pressed="true">کاربران</button>
+          <button type="button" data-view="archive" aria-pressed="false">بایگانی</button>
         </div>
         <div id="admin-list" class="stack" aria-live="polite"></div>
       </section>

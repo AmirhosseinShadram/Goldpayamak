@@ -25,7 +25,7 @@ function showLogin(text,status) {
  $('switch-account').hidden=status!==403;
  $('login-retry').hidden=status===401||status===403;
 }
-const namesChanged=(a,b)=>JSON.stringify(a.names)!==JSON.stringify(b.names)||JSON.stringify(a.partyNames)!==JSON.stringify(b.partyNames);
+const namesChanged=(a,b)=>JSON.stringify(a.names)!==JSON.stringify(b.names);
 function accountAdapter(session) {
  const {user,data,revisions}=session;
  const queue=[];let busy=false,failed=null,waiters=[],external=false;
@@ -122,46 +122,156 @@ function accountAdapter(session) {
 }
 let adminUsers=[];
 let adminRequest=0;
+let showArchive=false;
+
+function localAdminForm(adapter,user){
+ const dialog=$('dialog');
+ if(dialog.open)dialog.close();
+ dialog.className='admin-editor';
+ $('dialog-title').textContent=user?'ویرایش کاربر':'افزودن کاربر';
+ const form=create('form','','admin-form');
+ form.id='admin-member-form';form.noValidate=true;
+ const account=create('fieldset','','admin-fieldset');
+ account.append(create('legend','اطلاعات حساب'));
+ const field=(title,key,type,value='')=>{
+  const wrapper=create('label',title),input=create('input'),message=create('span','','error');
+  input.type=type;input.value=value;input.id='admin-member-'+key;
+  message.id=input.id+'-error';message.hidden=true;message.setAttribute('aria-live','polite');
+  input.setAttribute('aria-describedby',message.id);
+  const setError=text=>{
+   message.hidden=!text;message.textContent=text;
+   if(text)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
+   return !text;
+  };
+  input.addEventListener('input',()=>setError(''));
+  wrapper.append(input,message);account.append(wrapper);
+  return {input,setError};
+ };
+ const label=field('نام نمایشی کاربر','label','text',user?.label??'');
+ label.input.maxLength=80;
+ const phone=field('شماره موبایل','phone','tel',user?.phone??'');
+ phone.input.dir='ltr';phone.input.autocomplete='off';phone.input.maxLength=40;phone.input.placeholder='09123456789';
+ const password=field(user?'رمز عبور جدید (اختیاری)':'رمز عبور','password','password');
+ password.input.autocomplete='new-password';password.input.maxLength=128;
+ const hint=create('span','۱۲ تا ۱۲۸ کاراکتر','muted');
+ hint.id='admin-password-hint';password.input.parentNode.append(hint);
+ password.input.setAttribute('aria-describedby',password.input.getAttribute('aria-describedby')+' '+hint.id);
+
+ const access=create('fieldset','','admin-fieldset');
+ access.append(create('legend','نام‌های مجاز کاربر (طرف ۲)'));
+ const instructions=create('p','هر نام را با Enter اضافه کنید. می‌توانید چند نام را در خط‌های جدا بچسبانید.','muted');
+ instructions.id='admin-names-help';
+ const row=create('div','','admin-name-entry'),input=create('input');
+ input.type='text';input.placeholder='مثلاً امیر رضایی';input.maxLength=8100;input.autocomplete='off';
+ input.setAttribute('aria-label','نام مجاز طرف ۲');
+ input.setAttribute('aria-describedby','admin-names-help admin-names-error');
+ const list=create('ul','','admin-name-list');
+ list.setAttribute('aria-label','فهرست نام‌های مجاز');
+ const names=[...(user?.names??[])];
+ const namesError=create('p','','error');
+ namesError.id='admin-names-error';namesError.hidden=true;namesError.setAttribute('aria-live','polite');
+ function setNamesError(message=''){
+  namesError.textContent=message;namesError.hidden=!message;
+  if(message)input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
+ }
+ function drawNames(){
+  list.replaceChildren(...names.map((name,index)=>{
+   const item=create('li','', 'admin-name-chip');
+   const remove=btn('×','text',()=>{
+    names.splice(index,1);drawNames();setNamesError();input.focus();
+   });
+   remove.setAttribute('aria-label','حذف نام '+name);
+   item.append(create('span',name),remove);
+   return item;
+  }));
+  list.hidden=!names.length;
+ }
+ function addNames(value){
+  const additions=value.split(/[\r\n،,]+/).map(n=>n.trim().normalize('NFC')).filter(Boolean);
+  const combined=[...new Set([...names,...additions])];
+  if(combined.length>100||additions.some(n=>n.length>80)){
+   setNamesError('تا ۱۰۰ نام ثبت کنید. هر نام حداکثر ۸۰ کاراکتر باشد.');
+   input.focus();return false;
+  }
+  names.splice(0,names.length,...combined);
+  input.value='';setNamesError();drawNames();return true;
+ }
+ input.addEventListener('input',()=>setNamesError());
+ input.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.isComposing)return;
+  event.preventDefault();addNames(input.value);
+ });
+ input.addEventListener('paste',event=>{
+  const pasted=event.clipboardData?.getData('text');
+  if(!pasted||!/[\r\n،,]/.test(pasted))return;
+  event.preventDefault();
+  addNames([input.value,pasted].filter(Boolean).join('\n'));
+ });
+ row.append(input,btn('افزودن نام','outline',()=>{if(addNames(input.value))input.focus();}));
+ access.append(instructions,row,list,namesError);drawNames();
+
+ const state=create('label','','admin-account-state');
+ const enabled=create('input'),stateText=create('span');
+ enabled.type='checkbox';enabled.className='switch';enabled.checked=user?.enabled??true;
+ enabled.setAttribute('aria-label','فعال بودن حساب');
+ const showState=()=>{stateText.textContent=enabled.checked?'حساب فعال':'حساب غیرفعال';};
+ enabled.onchange=showState;showState();
+ state.append(stateText,enabled);
+ const error=create('p','','error');
+ error.setAttribute('role','alert');
+ form.append(account,access,state,error);
+ const save=create('button','ذخیره کاربر','button primary');
+ save.type='submit';save.setAttribute('form',form.id);
+ let saving=false;
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(saving)return;
+  error.textContent='';
+  const display=label.input.value.trim(),mobile=phoneNumber(phone.input.value),secret=password.input.value;
+  const validLabel=label.setError(display?'':'نام نمایشی را وارد کنید.');
+  const validPhone=phone.setError(mobile?'':'شماره موبایل معتبر وارد کنید.');
+  const validPassword=password.setError((!user||secret)&&(secret.length<12||secret.length>128)?'رمز باید ۱۲ تا ۱۲۸ کاراکتر باشد.':'');
+  if(!validLabel||!validPhone||!validPassword){
+   form.querySelector('[aria-invalid="true"]')?.focus();return;
+  }
+  if(!addNames(input.value))return;
+  const details={label:display,phone:mobile,names,enabled:enabled.checked};
+  if(user)details.id=user.id;
+  if(secret)details.password=secret;
+  saving=true;save.disabled=true;
+  try{await api('/api/admin/users',{method:'PUT',body:JSON.stringify(details)});dialog.close();await renderAdmin(adapter);}
+  catch(failure){
+   if(failure.status===409){phone.setError(failure.message);phone.input.focus();}
+   else error.textContent=failure.message;
+  }finally{saving=false;save.disabled=false;}
+ };
+ $('dialog-body').replaceChildren(form);
+ $('dialog-actions').replaceChildren(save,btn('انصراف','outline',()=>dialog.close()));
+ dialog.showModal();
+}
+
 function adminForm(adapter,user=null) {
+ if(localLogin){localAdminForm(adapter,user);return;}
  const dialog=$('dialog');if(dialog.open)dialog.close();dialog.className='';
  $('dialog-title').textContent=user?'ویرایش کاربر':'کاربر جدید';
  const form=create('div','','admin-form');
  const field=(title,tag,type,val)=>{const label=create('label',title);const input=create(tag);if(type)input.type=type;input.value=val;label.append(input);form.append(label);return input;};
  const label=field('نام کاربر','input','text',user?.label??'');label.maxLength=80;
- const identifier=field(localLogin?'شماره موبایل':'ایمیل حساب ChatGPT','input',localLogin?'tel':'email',user?accountValue(user):'');
- identifier.readOnly=!!user&&!localLogin;
- identifier.maxLength=localLogin?40:254;
- let password;
- if(localLogin){
-  identifier.dir='ltr';
-  identifier.autocomplete='off';
-  password=field(user?'رمز عبور جدید (اختیاری)':'رمز عبور (حداقل ۱۲ کاراکتر)','input','password','');
-  password.autocomplete='new-password';
-  password.minLength=12;
-  password.maxLength=128;
- }
- const names=field(localLogin?'نام‌های مجاز خود کاربر':'نام‌های مجاز (هر نام در یک خط)','textarea','',(user?.names??[]).join('\n'));
+ const identifier=field('ایمیل حساب ChatGPT','input','email',user?.email??'');
+ identifier.readOnly=!!user;
+ identifier.maxLength=254;
+ const names=field('نام‌های مجاز (هر نام در یک خط)','textarea','',(user?.names??[]).join('\n'));
  names.placeholder='هر نام در یک خط';names.maxLength=8100;
- const parties=localLogin?field('نام‌های مجاز طرف معامله','textarea','',(user?.partyNames??[]).join('\n')):null;
- if(parties){parties.placeholder='هر نام در یک خط';parties.maxLength=8100;}
  const switchLabel=create('label','','admin-enabled');const enabled=create('input');enabled.type='checkbox';enabled.checked=user?.enabled??true;switchLabel.append(enabled,create('span','حساب فعال باشد'));form.append(switchLabel);
  const error=create('p','','error');error.setAttribute('role','alert');form.append(error);
  const save=btn('ذخیره کاربر','primary',async()=>{
   const normalizeList=field=>[...new Set(field.value.split(/[\n،,]/).map(x=>x.trim().normalize('NFC')).filter(Boolean))];
-  const list=normalizeList(names),partyNames=parties?normalizeList(parties):[];
-  const value=localLogin?phoneNumber(identifier.value):identifier.value.trim();
-  if(!label.value.trim()||!value||!identifier.validity.valid||[list,partyNames].some(names=>names.length>100||names.some(x=>x.length>80))){
-   error.textContent=localLogin?'نام، شماره موبایل و نام‌های مجاز را بررسی کنید.':'نام، ایمیل و نام‌های مجاز را بررسی کنید.';
+  const list=normalizeList(names),value=identifier.value.trim();
+  if(!label.value.trim()||!value||!identifier.validity.valid||list.length>100||list.some(name=>name.length>80)){
+   error.textContent='نام، ایمیل و نام‌های مجاز را بررسی کنید.';
    return;
   }
-  if(localLogin&&(!user||password.value)&&(password.value.length<12||password.value.length>128)){
-   error.textContent='رمز باید بین ۱۲ تا ۱۲۸ کاراکتر باشد.';
-   return;
-  }
-  const details={label:label.value.trim(),[accountField]:value,names:list,enabled:enabled.checked};
-  if(localLogin)details.partyNames=partyNames;
-  if(localLogin&&user)details.id=user.id;
-  if(localLogin&&password.value)details.password=password.value;
+  const details={label:label.value.trim(),email:value,names:list,enabled:enabled.checked};
   save.disabled=true;
   try {await api('/api/admin/users',{method:'PUT',body:JSON.stringify(details)});dialog.close();await renderAdmin(adapter);}
   catch(e){error.textContent=e.message;}finally{save.disabled=false;}
@@ -170,19 +280,24 @@ function adminForm(adapter,user=null) {
 }
 function drawAdmin(adapter) {
  const list=$('admin-list');const rawQuery=$('admin-search').value.trim().toLowerCase();const query=localLogin?(phoneNumber(rawQuery)||latinDigits(rawQuery)):rawQuery;list.replaceChildren();
- const found=adminUsers.filter(u=>[u.label,accountValue(u),...u.names,...(u.partyNames??[])].join(' ').toLowerCase().includes(query));
- if(!found.length){list.append(create('p',query?'کاربری پیدا نشد.':'هنوز کاربری تعریف نشده است.','empty'));return;}
+ const found=adminUsers.filter(user=>(!localLogin||!!user.archivedAt===showArchive)&&
+  [user.label,accountValue(user),...user.names].join(' ').toLowerCase().includes(query));
+ if(!found.length){list.append(create('p',query?'کاربری پیدا نشد.':showArchive?'بایگانی خالی است.':'هنوز کاربری تعریف نشده است.','empty'));return;}
  for(const user of found) {
   const card=create('article','','record admin-user'),head=create('div','','admin-user-head');
   const archived=!!user.archivedAt;
   head.append(create('strong',user.label),create('span',archived?'بایگانی شده':user.enabled?'فعال':'غیرفعال','badge '+(user.enabled&&!archived?'confirmed':'cancelled')));
   const identifier=create('bdi',accountValue(user),'admin-user-email');
-  const activity=localLogin?(user.online?'آنلاین':user.lastSeenAt?'آخرین فعالیت: '+new Date(user.lastSeenAt).toLocaleString('fa-IR'):'بدون فعالیت ثبت‌شده'):(user.registered?'حساب متصل شده':'هنوز وارد نشده');
-  const status=create('p',activity,user.online?'badge confirmed':'muted');
+  const status=create('p',user.registered?'حساب متصل شده':'هنوز وارد نشده','muted');
   const names=create('div','','admin-user-names');
   if(localLogin){
-   names.append(create('p','نام خود کاربر: '+(user.names.join('، ')||'تعیین نشده')));
-   names.append(create('p','نام طرف معامله: '+(user.partyNames.join('، ')||'تعیین نشده')));
+   status.className='admin-presence';
+   status.replaceChildren(create('span',user.online?'آنلاین':'آفلاین',user.online?'badge confirmed':'badge neutral'));
+   if(!user.online&&user.lastSeenAt){
+    const time=create('time','آخرین فعالیت: '+new Date(user.lastSeenAt).toLocaleString('fa-IR'),'muted');
+    time.dateTime=new Date(user.lastSeenAt).toISOString();status.append(time);
+   }
+   names.append(create('p','نام‌های طرف ۲: '+(user.names.join('، ')||'تعیین نشده')));
   }else names.append(...(user.names.length?user.names.map(n=>create('span',n,'badge')):[create('span','بدون نام مجاز','badge neutral')]));
   const actions=create('div','','actions');
   if(!archived)actions.append(btn('ویرایش','outline',()=>adminForm(adapter,user)));
@@ -253,6 +368,7 @@ function backupDialog(){
  label.append(password);
  const error=create('p','','error');error.setAttribute('role','alert');
  const form=create('form','','admin-form');
+ dialog.className='';
  form.append(label,error);
  const save=create('button','دریافت بکاپ','button primary');
  save.type='submit';form.append(save);
@@ -282,6 +398,21 @@ function openLocalAdmin(user){
  $('admin-export-self').hidden=true;
  $('admin-backup').hidden=false;$('admin-backup').onclick=backupDialog;
  $('admin-logout').hidden=false;$('admin-logout').onclick=logoutLocal;
+ $('app-header').append($('admin-logout'));
+ const tools=create('details','','admin-export-menu');
+ tools.append(create('summary','خروجی و بکاپ','button outline'));
+ const exports=create('div','','admin-export-actions');
+ exports.append($('admin-export-users'),$('admin-backup'));tools.append(exports);
+ $('admin-export-self').parentNode.replaceWith(tools);
+ const views=$('admin-views');
+ views.hidden=false;
+ for(const button of views.querySelectorAll('button')){
+  button.onclick=()=>{
+   showArchive=button.dataset.view==='archive';
+   for(const item of views.querySelectorAll('button'))item.setAttribute('aria-pressed',String(item===button));
+   drawAdmin(adapter);
+  };
+ }
  installAdmin(adapter);
  $('login').hidden=true;$('shell').hidden=false;
  void renderAdmin(adapter);
@@ -314,7 +445,7 @@ async function boot() {
   $('account-email').textContent=accountValue(session.user);
   $('account-names').textContent=session.user.role==='superadmin'?'سوپرادمین · دسترسی کامل به مدیریت':session.user.names.length?'نام‌های مجاز: '+session.user.names.join('، '):'هنوز نام مجازی تعیین نشده است.';
   installAdmin(adapter);
-  await import('./app.mjs?v=20261230-account-management');
+  await import('./app.mjs?v=20261230-sender-only');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}

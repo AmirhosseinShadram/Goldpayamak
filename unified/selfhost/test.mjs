@@ -48,7 +48,8 @@ try{
  db=openDB(path,mapPath);
  assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE type='table' AND sql LIKE '%email%'").get().n,0);
  assert.equal(db.prepare('SELECT count(*) n FROM gp_sessions').get().n,0);
- db.exec('ALTER TABLE gp_identities DROP COLUMN party_names_json; ALTER TABLE gp_identities DROP COLUMN archived_at; ALTER TABLE gp_identities DROP COLUMN last_seen_at; ALTER TABLE gp_sessions DROP COLUMN last_seen_at;');
+ db.exec("ALTER TABLE gp_identities ADD COLUMN party_names_json TEXT NOT NULL DEFAULT '[]'; ALTER TABLE gp_identities DROP COLUMN archived_at; ALTER TABLE gp_identities DROP COLUMN last_seen_at; ALTER TABLE gp_sessions DROP COLUMN last_seen_at;");
+ db.prepare('UPDATE gp_identities SET party_names_json=? WHERE user_id=?').run('["فهرست قدیمی"]',memberId);
  db.close();
  db=openDB(path,mapPath);
  assert.equal(db.prepare('SELECT count(*) n FROM gp_identities').get().n,2);
@@ -78,7 +79,7 @@ try{
  const session=(await call('/api/session',{token:member})).result;
  assert.equal(session.user.id,memberId);
  assert.deepEqual(session.user.names,['امیر']);
- assert.deepEqual(session.user.partyNames,[]);
+ assert.equal(session.user.partyNames,undefined);
  assert.equal(session.data.contacts[0].id,'old');
  assert.equal(session.revisions.contacts,3);
  assert.equal((await call('/api/admin/users',{token:member})).status,403);
@@ -91,28 +92,31 @@ try{
  assert.equal((await listUsers()).find(user=>user.id===memberId).online,false);
  assert.equal((await call('/api/presence',{method:'POST',token:member,data:{}})).status,200);
  assert.equal((await listUsers()).find(user=>user.id===memberId).online,true);
- const names=['امیر'],partyNames=['حسن','رضا'];
- assert.equal((await save(admin,{id:memberId,phone:memberPhone,label:'Member',names,partyNames,enabled:true})).status,200);
- assert.deepEqual((await call('/api/session',{token:member})).result.user.partyNames,partyNames);
+ const names=['امیر'];
+ assert.equal((await save(admin,{id:memberId,phone:memberPhone,label:'Member',names,enabled:true})).status,200);
+ assert.deepEqual((await call('/api/session',{token:member})).result.user.names,names);
+ assert.equal(db.prepare('SELECT party_names_json FROM gp_identities WHERE user_id=?').get(memberId).party_names_json,'["فهرست قدیمی"]');
 
  const request={mode:'transfer',sender:'امیر',note:'',unit:'toman',amount:'100',parties:[
   {name:'حسن',phone:'09125555555'},{name:'رضا',phone:'09126666666'}]};
  const version=(id,request,kind='original',previous=null)=>({id,at:1,mode:request.mode,request,kind,messages:prepare(request,kind,previous)});
  const saveEntries=(value,revision)=>call('/api/data',{method:'PUT',token:member,data:{bucket:'entries',value,revision}});
  assert.equal((await saveEntries([{...version('denied',{...request,sender:'حسن'}),revisions:[]}],0)).status,400);
- const wrongParty={...request,parties:[{...request.parties[0],name:'امیر'},request.parties[1]]};
- assert.equal((await saveEntries([{...version('denied',wrongParty),revisions:[]}],0)).status,400);
+ const amended={...request,parties:[{...request.parties[0],name:'طرف تازه'},request.parties[1]]};
  const gold={mode:'gold',side:'buy',sender:'امیر',note:'',name:'آزاد',phone:'09125555555',amount:'100',rate:'1000'};
- assert.equal((await saveEntries([{...version('gold',gold),revisions:[]}],0)).status,400);
+ assert.equal((await saveEntries([{...version('denied-gold',{...gold,sender:'آزاد'}),revisions:[]}],0)).status,400);
+ const goldEntry={...version('gold',gold),revisions:[]};
  const entry={...version('transfer',request),revisions:[]};
- assert.equal((await saveEntries([entry],0)).status,200);
- assert.equal((await save(admin,{id:memberId,phone:memberPhone,label:'Member',names:[],partyNames:[],enabled:true})).status,200);
- const forged={...entry,revisions:[version('cancel',wrongParty,'cancel',request)]};
- assert.equal((await saveEntries([forged],1)).status,400);
- const cancelled={...entry,revisions:[version('cancel',{...request,note:'درخواست لغو شد'},'cancel',request)]};
- assert.equal((await saveEntries([cancelled],1)).status,200);
+ assert.equal((await saveEntries([entry,goldEntry],0)).status,200);
+ const correction=version('correction',amended,'correction',request);
+ assert.equal((await saveEntries([{...entry,revisions:[correction]},goldEntry],1)).status,200);
+ assert.equal((await save(admin,{id:memberId,phone:memberPhone,label:'Member',names:[],enabled:true})).status,200);
+ const forged={...entry,revisions:[correction,version('cancel',request,'cancel',amended)]};
+ assert.equal((await saveEntries([forged,goldEntry],2)).status,400);
+ const cancelled={...entry,revisions:[correction,version('cancel',{...amended,note:'درخواست لغو شد'},'cancel',amended)]};
+ assert.equal((await saveEntries([cancelled,goldEntry],2)).status,200);
 
- const created={phone:'09123333333',label:'New member',names:['علی'],partyNames:['حسن'],enabled:true};
+ const created={phone:'09123333333',label:'New member',names:['علی'],enabled:true};
  assert.equal((await save(admin,created)).status,400);
  assert.equal((await save(admin,{...created,phone:ownerPhone,password:memberPassword})).status,409);
  assert.equal((await save(admin,{...created,password:memberPassword})).status,200);
@@ -123,7 +127,7 @@ try{
  assert.equal(exported.data.contacts[0].id,'old');
  assert.equal((await call('/api/admin/export?phone='+ownerPhone,{token:admin})).status,404);
 
- const revised={id:memberId,phone:'09124444444',label:'Updated',names,partyNames,enabled:true,password:'replacement-password!'};
+ const revised={id:memberId,phone:'09124444444',label:'Updated',names,enabled:true,password:'replacement-password!'};
  assert.equal((await save(admin,revised)).status,200);
  assert.equal((await call('/api/session',{token:member})).status,401);
  assert.equal((await login(memberPhone,memberPassword)).status,401);
@@ -141,7 +145,7 @@ try{
  assert.equal((await call('/api/admin/users/restore',{method:'POST',token:admin,data:{id:memberId}})).status,200);
  const restored=(await login(revised.phone,revised.password)).cookie;
  assert.ok(restored);
- assert.equal((await call('/api/session',{token:restored})).result.data.entries[0].revisions[0].kind,'cancel');
+ assert.equal((await call('/api/session',{token:restored})).result.data.entries[0].revisions[1].kind,'cancel');
  assert.equal((await call('/api/admin/backup',{method:'POST',token:admin,data:{password:'wrong-password-test'}})).status,403);
  const backup=await fetch(origin+'/api/admin/backup',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:admin},
   body:JSON.stringify({password:ownerPassword})});
@@ -155,7 +159,7 @@ try{
   assert.equal(snapshot.prepare('PRAGMA quick_check').get().quick_check,'ok');
   assert.equal(snapshot.prepare('SELECT count(*) n FROM gp_identities').get().n,3);
   assert.equal(snapshot.prepare('SELECT count(*) n FROM gp_sessions').get().n,0);
-  assert.equal(snapshot.prepare("SELECT revision FROM gp_data WHERE user_id=? AND bucket='entries'").get(memberId).revision,2);
+  assert.equal(snapshot.prepare("SELECT revision FROM gp_data WHERE user_id=? AND bucket='entries'").get(memberId).revision,3);
  }finally{snapshot.close();}
  assert.equal((await call('/api/session',{token:admin})).status,200);
  const {password,...disabled}=revised;
@@ -184,7 +188,7 @@ try{
   await configureOwner(fresh,ownerPhone,ownerPassword);
   assert.equal(fresh.prepare('SELECT phone FROM gp_identities').get().phone,ownerPhone);
  }finally{fresh.close();}
- console.log('PASS: migration, management-only access, name allowlists, presence, archive/restore, complete backup, and preserved histories');
+ console.log('PASS: sender-only restrictions, free counterparty names, migration, archived accounts, backup, and preserved histories');
 }finally{
  if(server)await new Promise(resolve=>server.close(resolve));
  db?.close();
