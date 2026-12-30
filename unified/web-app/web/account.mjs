@@ -124,6 +124,40 @@ let adminUsers=[];
 let adminRequest=0;
 let showArchive=false;
 
+function fitAdminEditor(dialog,body){
+ const viewport=window.visualViewport,events=new AbortController();
+ const options={signal:events.signal};
+ let frame=0,reveal=false;
+ function update(){
+  frame=0;
+  dialog.style.setProperty('--admin-view-top',(viewport?.offsetTop??0)+'px');
+  dialog.style.setProperty('--admin-view-height',(viewport?.height??window.innerHeight)+'px');
+  if(!reveal)return;
+  reveal=false;
+  const focused=document.activeElement;
+  if(!body.contains(focused))return;
+  const control=focused.getBoundingClientRect(),area=body.getBoundingClientRect();
+  if(control.top<area.top+8)body.scrollTop+=control.top-area.top-8;
+  else if(control.bottom>area.bottom-8)body.scrollTop+=control.bottom-area.bottom+8;
+ }
+ function schedule(keepFocusVisible=false){
+  reveal||=keepFocusVisible;
+  if(!frame)frame=requestAnimationFrame(update);
+ }
+ body.addEventListener('focusin',()=>schedule(true),options);
+ window.addEventListener('resize',()=>schedule(true),options);
+ viewport?.addEventListener('resize',()=>schedule(true),options);
+ viewport?.addEventListener('scroll',()=>schedule(),options);
+ dialog.addEventListener('close',()=>{
+  events.abort();cancelAnimationFrame(frame);
+  if(!dialog.open){
+   dialog.style.removeProperty('--admin-view-top');dialog.style.removeProperty('--admin-view-height');
+  }
+ },{once:true});
+ reveal=true;update();
+ return ()=>schedule(true);
+}
+
 function localAdminForm(adapter,user){
  const dialog=$('dialog');
  if(dialog.open)dialog.close();
@@ -134,8 +168,9 @@ function localAdminForm(adapter,user){
  const account=create('fieldset','','admin-fieldset');
  account.append(create('legend','اطلاعات حساب'));
  const field=(title,key,type,value='')=>{
-  const wrapper=create('label',title),input=create('input'),message=create('span','','error');
+  const wrapper=create('div','','admin-input-field'),label=create('label',title),input=create('input'),message=create('span','','error');
   input.type=type;input.value=value;input.id='admin-member-'+key;
+  label.htmlFor=input.id;
   message.id=input.id+'-error';message.hidden=true;message.setAttribute('aria-live','polite');
   input.setAttribute('aria-describedby',message.id);
   const setError=text=>{
@@ -144,7 +179,7 @@ function localAdminForm(adapter,user){
    return !text;
   };
   input.addEventListener('input',()=>setError(''));
-  wrapper.append(input,message);account.append(wrapper);
+  wrapper.append(label,input,message);account.append(wrapper);
   return {input,setError};
  };
  const label=field('نام نمایشی کاربر','label','text',user?.label??'');
@@ -153,8 +188,23 @@ function localAdminForm(adapter,user){
  phone.input.dir='ltr';phone.input.autocomplete='off';phone.input.maxLength=40;phone.input.placeholder='09123456789';
  const password=field(user?'رمز عبور جدید (اختیاری)':'رمز عبور','password','password');
  password.input.autocomplete='new-password';password.input.maxLength=128;
+ password.input.autocapitalize='off';password.input.spellcheck=false;
+ const passwordRow=create('div','','admin-password-row');
+ const togglePassword=btn('نمایش رمز','outline',()=>{
+  const start=password.input.selectionStart,end=password.input.selectionEnd;
+  const show=password.input.type==='password';
+  password.input.type=show?'text':'password';
+  password.input.setSelectionRange(start,end);
+  togglePassword.textContent=show?'پنهان کردن رمز':'نمایش رمز';
+ });
+ togglePassword.setAttribute('aria-controls',password.input.id);
+ togglePassword.addEventListener('pointerdown',event=>{
+  if(document.activeElement===password.input)event.preventDefault();
+ });
+ password.input.replaceWith(passwordRow);
+ passwordRow.append(password.input,togglePassword);
  const hint=create('span','۱۲ تا ۱۲۸ کاراکتر','muted');
- hint.id='admin-password-hint';password.input.parentNode.append(hint);
+ hint.id='admin-password-hint';passwordRow.parentNode.append(hint);
  password.input.setAttribute('aria-describedby',password.input.getAttribute('aria-describedby')+' '+hint.id);
 
  const access=create('fieldset','','admin-fieldset');
@@ -218,11 +268,27 @@ function localAdminForm(adapter,user){
  enabled.onchange=showState;showState();
  state.append(stateText,enabled);
  const error=create('p','','error');
- error.setAttribute('role','alert');
+ error.setAttribute('role','alert');error.tabIndex=-1;
  form.append(account,access,state,error);
  const save=create('button','ذخیره کاربر','button primary');
  save.type='submit';save.setAttribute('form',form.id);
+ const cancel=btn('انصراف','outline',()=>dialog.close());
+ const progress=create('p','','admin-editor-progress');
+ progress.setAttribute('role','status');
+ const feedback=$('admin-save-feedback');
+ feedback.textContent='';
  let saving=false;
+ function setSaving(active){
+  saving=active;save.disabled=active;cancel.disabled=active;
+  account.disabled=active;access.disabled=active;enabled.disabled=active;
+  form.setAttribute('aria-busy',String(active));
+  save.textContent=active?'در حال ذخیره…':'ذخیره کاربر';
+  progress.textContent=active?'در حال ذخیره اطلاعات کاربر':'';
+ }
+ const dialogEvents=new AbortController();
+ dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();},{signal:dialogEvents.signal});
+ dialog.addEventListener('close',()=>dialogEvents.abort(),{once:true});
+ let revealFocus;
  form.onsubmit=async event=>{
   event.preventDefault();
   if(saving)return;
@@ -232,22 +298,30 @@ function localAdminForm(adapter,user){
   const validPhone=phone.setError(mobile?'':'شماره موبایل معتبر وارد کنید.');
   const validPassword=password.setError((!user||secret)&&(secret.length<12||secret.length>128)?'رمز باید ۱۲ تا ۱۲۸ کاراکتر باشد.':'');
   if(!validLabel||!validPhone||!validPassword){
-   form.querySelector('[aria-invalid="true"]')?.focus();return;
+   form.querySelector('[aria-invalid="true"]')?.focus();revealFocus();return;
   }
   if(!addNames(input.value))return;
   const details={label:display,phone:mobile,names,enabled:enabled.checked};
   if(user)details.id=user.id;
   if(secret)details.password=secret;
-  saving=true;save.disabled=true;
-  try{await api('/api/admin/users',{method:'PUT',body:JSON.stringify(details)});dialog.close();await renderAdmin(adapter);}
+  setSaving(true);
+  try{await api('/api/admin/users',{method:'PUT',body:JSON.stringify(details)});}
   catch(failure){
+   setSaving(false);
    if(failure.status===409){phone.setError(failure.message);phone.input.focus();}
-   else error.textContent=failure.message;
-  }finally{saving=false;save.disabled=false;}
+   else{error.textContent=failure.message;error.focus();}
+   revealFocus();return;
+  }
+  dialog.close();setSaving(false);
+  feedback.textContent=user?'تغییرات کاربر ذخیره شد.':'کاربر اضافه شد.';
+  await renderAdmin(adapter);
+  if(document.activeElement===document.body&&!dialog.open)$('admin-add').focus();
  };
- $('dialog-body').replaceChildren(form);
- $('dialog-actions').replaceChildren(save,btn('انصراف','outline',()=>dialog.close()));
+ const body=$('dialog-body');
+ body.replaceChildren(form);
+ $('dialog-actions').replaceChildren(save,cancel,progress);
  dialog.showModal();
+ revealFocus=fitAdminEditor(dialog,body);
 }
 
 function adminForm(adapter,user=null) {
