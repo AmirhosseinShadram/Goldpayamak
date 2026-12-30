@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#f7f6f1">
   <title>گلدپیامک</title>
   <link rel="icon" href="./assets/gold_bars.svg">
-  <link rel="stylesheet" href="./style.css?v=20261230-vps-backups">
-  <script type="module" src="./account.mjs?v=20261230-vps-backups"></script>
+  <link rel="stylesheet" href="./style.css?v=20261230-user-home">
+  <script type="module" src="./account.mjs?v=20261230-user-home"></script>
 </head>
 <body>
   <section id="login" class="login-page" aria-labelledby="login-title">
@@ -33,11 +33,18 @@
     <div id="sync-banner" class="sync-banner" role="status" hidden><span id="sync-message"></span><button id="sync-retry" type="button" class="button text" hidden>تلاش مجدد</button><button id="sync-backup" type="button" class="button text" hidden>خروجی داده‌ها</button></div>
     <main id="main">
       <section id="home" class="page">
-        <div class="welcome"><div><h2>سلام</h2><p>به گلدپیامک خوش آمدید</p></div><img src="./assets/gold_bars.svg" alt="" width="112" height="74"></div>
-        <div class="home-actions">
-          <button type="button" class="button primary wide home-button" data-new="transfer"><span class="icon icon-plus"></span>ثبت حواله جدید</button>
-          <button type="button" class="button outline wide home-button" data-new="gold"><span class="icon icon-gold"></span>ثبت طلایی</button>
+        <div class="home-welcome">
+          <h2 id="home-greeting">سلام</h2>
         </div>
+        <div class="home-actions" role="group" aria-label="ثبت درخواست">
+          <button type="button" class="button primary home-button" data-new="transfer"><span class="home-action-icon"><span class="icon icon-transfer" aria-hidden="true"></span></span>ثبت حواله جدید</button>
+          <button type="button" class="button outline home-button" data-new="gold"><span class="home-action-icon"><span class="icon icon-gold" aria-hidden="true"></span></span>ثبت طلایی جدید</button>
+        </div>
+        <section class="home-recent" aria-labelledby="home-recent-title">
+          <h2 id="home-recent-title">آخرین درخواست‌ها</h2>
+          <ul id="home-recent-list" class="home-recent-list" hidden></ul>
+          <p id="home-recent-empty" class="home-recent-empty" hidden>هنوز درخواستی ثبت نشده است.</p>
+        </section>
       </section>
       <section id="list" class="page" hidden>
         <button id="list-new" type="button" class="button primary wide"></button>

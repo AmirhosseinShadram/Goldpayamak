@@ -27,6 +27,7 @@ let reportMode = "transfer";
 let period = "month";
 let toastTimer;
 let formScroll = 0;
+let homeEntriesKey;
 const goldRow = partyRow("گیرندهٔ پیامک");
 get("gold-recipient").append(goldRow);
 
@@ -126,6 +127,7 @@ function render() {
     if (node.dataset.go === tab) node.setAttribute("aria-current", "page");
     else node.removeAttribute("aria-current");
   });
+  if (page === "home") renderHome();
   if (section === "list") renderList(page);
   if (page === "contacts") renderContacts();
   if (page === "report") renderReport();
@@ -472,6 +474,7 @@ window.addEventListener("gp-entries",event=>{
  else if(route.page==="detail")renderDetail();
  else if(route.page==="transfer"||route.page==="gold")renderList(route.page);
  else if(route.page==="report")renderReport();
+ else if(route.page==="home")renderHome();
 });
 
 
@@ -488,6 +491,46 @@ function entryState(entry) {
   if (end.kind === "cancel") return ["کنسل شده", "cancelled"];
   if (end.kind === "correction") return ["اصلاح شده", ""];
   return ["فعال", "neutral"];
+}
+
+function renderHome() {
+  const name = account?.user.label?.trim();
+  get("home-greeting").textContent = name ? "سلام، " + name : "سلام";
+
+  const recent = entries.filter(({ at }) => Math.abs(at) <= 8640000000000000)
+    .sort((a, b) => b.at - a.at).slice(0, 3).map(entry => {
+      const [label, tone] = entryState(entry);
+      return { id: entry.id, mode: entry.mode, at: entry.at, label, tone };
+    });
+  const key = JSON.stringify(recent);
+  if (homeEntriesKey === key) return;
+  homeEntriesKey = key;
+
+  const list = get("home-recent-list");
+  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.entryId : undefined;
+  let nextFocus;
+  list.replaceChildren(...recent.map(({ id, mode, at, label, tone }) => {
+    const title = mode === "gold" ? "معامله طلا" : "حواله";
+    const item = el("li");
+    const card = button("", "home-recent-button", () => go("detail", { id }));
+    card.dataset.entryId = id;
+    const icon = el("span", "", "icon " + (mode === "gold" ? "icon-gold" : "icon-transfer"));
+    icon.setAttribute("aria-hidden", "true");
+    const text = el("span", "", "home-recent-text");
+    const time = el("time", dateLabel(at));
+    time.dateTime = new Date(at).toISOString();
+    time.dir = "ltr";
+    text.append(el("strong", title), time);
+    const arrow = el("span", "", "home-recent-arrow");
+    arrow.setAttribute("aria-hidden", "true");
+    card.append(icon, text, el("span", label, "badge " + tone), arrow);
+    item.append(card);
+    if (id === focusedId) nextFocus = card;
+    return item;
+  }));
+  list.hidden = !recent.length;
+  get("home-recent-empty").hidden = !!recent.length;
+  nextFocus?.focus({ preventScroll: true });
 }
 
 function entryText(version) {
