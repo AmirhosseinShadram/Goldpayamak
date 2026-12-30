@@ -64,7 +64,7 @@ function validateEntries(next,old,actor,{legacy,local}) {
     if(!immutableVersion(oldVersions[i],v)) return false;
     for(let j=0;j<v.messages.length;j++){
      const a=oldVersions[i].messages[j],b=v.messages[j];
-     if(a.nativeAttempt!==b.nativeAttempt && !(a.nativeAttempt && b.nativeAttempt==null && b.statusSource==='manual'))return false;
+     if((a.nativeAttempt??null)!==(b.nativeAttempt??null) && !(a.nativeAttempt && b.nativeAttempt==null && b.statusSource==='manual'))return false;
      if(b.nativeAttempt && (b.status!==a.status||b.statusSource!=='native'))return false;
     }
     continue;

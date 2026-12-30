@@ -7,7 +7,7 @@ import {openDB,d1,normalizePhone,passwordOK,passwordHash,matches,saveMember,reco
 import {BackupError,sendBackup,receiveBackup,inspectBackup,restoreBackup,listRecoveryBackups,sendRecoveryBackup} from './backups.mjs';
 import worker,{cleanNames} from './build/worker.mjs';
 const root=fileURLToPath(new URL('./build/web/',import.meta.url));
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json'};
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.webp':'image/webp','.txt':'text/plain; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json','.webmanifest':'application/manifest+json'};
 const ttl=7*86400000;
 const onlineWindow=90000;
 const publicAccount=row=>({id:row.user_id,phone:row.phone,label:row.label,role:row.role,names:cleanNames(JSON.parse(row.names_json)),enabled:row.enabled===1&&row.archived_at===null,registered:row.registered===1,createdAt:row.created_at});

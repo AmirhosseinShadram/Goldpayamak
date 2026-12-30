@@ -57,6 +57,7 @@ function accountAdapter(session) {
   busy=false;drawSync();
   if(!queue.length) {const pending=waiters;waiters=[];for(const resolve of pending) resolve(true);}
   if(failed) {const pending=waiters;waiters=[];for(const resolve of pending) resolve(false);}
+  window.dispatchEvent(new Event('gp-sync-settled'));
  }
  const adapter={user,data,
   write(key,value,legacy=false) {
@@ -65,6 +66,7 @@ function accountAdapter(session) {
    data[bucket]=snapshot;queue.push({bucket,value:snapshot,legacy});drawSync();void drain();return true;
   },
   pending(){return external||busy||queue.length>0||!!failed;},
+  syncFailed(){return !!failed;},
   async nativePatch(path,body) {
    if(external||busy||queue.length||failed)throw new Error('ابتدا منتظر ذخیره اطلاعات بمانید.');
    external=true;
@@ -642,7 +644,7 @@ async function boot() {
   $('account-label').textContent=session.user.label;
   $('account-email').textContent=accountValue(session.user);
   installAdmin(adapter);
-  await import('./app.mjs?v=20261230-request-forms');
+  await import('./app.mjs?v=20261230-ios-webapp');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}

@@ -1,13 +1,13 @@
 import { readFile, readdir, mkdir, rm, writeFile, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 const files = {};
-const mime = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'};
+const mime = {'.html':'text/html; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.webmanifest':'application/manifest+json','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'};
 async function walk(dir) {
  for (const entry of await readdir(dir,{withFileTypes:true})) {
   const filename=path.join(dir,entry.name);
   if(entry.isDirectory()) await walk(filename);
   else { const ext=path.extname(filename); if (!mime[ext]) continue;
-   files['/'+path.relative('web',filename)] = [mime[ext], (await readFile(filename)).toString('base64')];
+   files['/'+path.relative('web',filename).split(path.sep).join('/')] = [mime[ext], (await readFile(filename)).toString('base64')];
   }
  }
 }

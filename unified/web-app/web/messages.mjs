@@ -80,9 +80,13 @@ export function prepare(request, kind = "original", previous = null) {
   });
 }
 
+export function isAppleMobile({ userAgent = "", platform = "", maxTouchPoints = 0 } = {}) {
+  return /iPhone|iPad|iPod/i.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
+}
+
 export function smsUrl(phone, body, platform = "") {
   const number = phoneNumber(phone);
   if (!number) throw new Error("شمارهٔ موبایل معتبر نیست.");
-  const separator = /iPhone|iPad|iPod/.test(platform) ? "&" : "?";
-  return `sms:${number}${separator}body=${encodeURIComponent(body)}`;
+  const apple = isAppleMobile(typeof platform === "string" ? { userAgent: platform } : platform);
+  return apple ? `sms:${number}` : `sms:${number}?body=${encodeURIComponent(body)}`;
 }

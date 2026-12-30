@@ -5,10 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="گلدپیامک وب، آماده‌سازی پیامک حواله و معاملهٔ طلا">
   <meta name="theme-color" content="#f7f6f1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="گلدپیامک">
   <title>گلدپیامک</title>
   <link rel="icon" href="./assets/gold_bars.svg">
-  <link rel="stylesheet" href="./style.css?v=20261230-request-forms">
-  <script type="module" src="./account.mjs?v=20261230-request-forms"></script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/goldpayamak-180.png">
+  <link rel="stylesheet" href="./style.css?v=20261230-ios-webapp">
+  <script type="module" src="./account.mjs?v=20261230-ios-webapp"></script>
 </head>
 <body>
   <section id="login" class="login-page" aria-labelledby="login-title">
@@ -121,7 +125,6 @@
         <div id="preview-tabs" class="preview-tabs" role="group" aria-label="انتخاب طرف"></div>
         <div id="messages" class="stack"></div>
         <div id="preview-footer" class="footer">
-          <p id="preview-next" hidden></p>
           <a id="save" class="button primary wide" href="#detail">ثبت و باز کردن پیامک</a>
         </div>
       </section>
@@ -151,6 +154,7 @@
         <button type="button" class="more-item" data-go="contacts"><span class="icon icon-person"></span>مخاطبین</button>
         <button type="button" class="more-item" data-go="settings"><span class="icon icon-settings"></span>تنظیمات</button>
         <button type="button" class="more-item" data-go="order"><span class="icon icon-support"></span>درباره ما و پشتیبانی</button>
+        <button id="install-web-app" type="button" class="more-item" hidden><span class="icon icon-plus" aria-hidden="true"></span>نصب گلدپیامک روی آیفون</button>
         <a id="logout" class="more-item" href="/signout-with-chatgpt?return_to=%2Flogin" target="_top"><span class="icon icon-logout" aria-hidden="true"></span>خروج از حساب</a>
       </section>
       <section id="admin" class="page stack" hidden>

@@ -1,8 +1,10 @@
 import { native } from "./native.mjs";
-import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUrl } from "./messages.mjs";
+import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUrl, isAppleMobile } from "./messages.mjs?v=20261230-ios-webapp";
 import { keys, read, loadEntries, dayKey, dateLabel, dateRange, normalizeDate, filterReport, searchText, lastVersion, statusLabel } from "./store.mjs?v=20261229-unified";
 
 const account = globalThis.gpAccount;
+const appleMobile = isAppleMobile(navigator);
+document.documentElement.classList.toggle("gp-apple-mobile", appleMobile);
 const get = (id) => document.getElementById(id);
 const value = (id) => get(id).value;
 const form = get("request");
@@ -117,6 +119,7 @@ function go(page, extra = {}) {
 
 function render() {
   const page = route.page;
+  document.documentElement.classList.toggle("gp-request-active", page === "form");
   const section = ["transfer", "gold"].includes(page) ? "list" : page === "form" ? "request-page" : page;
   document.querySelectorAll(".page").forEach((node) => { node.hidden = node.id !== section; });
   get("page-title").textContent = page === "form"
@@ -143,7 +146,7 @@ function render() {
 }
 
 function updateRequestViewport(revealFocus = false) {
-  if (route.page !== "form") return;
+  if (appleMobile || route.page !== "form") return;
   revealRequestFocus ||= revealFocus;
   if (requestViewportFrame) return;
   requestViewportFrame = requestAnimationFrame(() => {
@@ -369,8 +372,8 @@ function storeDraft() {
 }
 
 function messageLink(message, onOpen) {
-  const link = el("a", "باز کردن پیامک", "button outline");
-  link.href = smsUrl(message.phone, message.body, navigator.userAgent);
+  const link = el("a", appleMobile ? "باز کردن Messages" : "باز کردن پیامک", "button outline");
+  link.href = smsUrl(message.phone, message.body, navigator);
   link.addEventListener("click", (event) => {
     if (!onOpen()) event.preventDefault();
   });
@@ -451,7 +454,7 @@ function previewCard(index, all) {
     actions.append(choose);
   } else if (!native.available && !self && message.status && !["delivered","sent","queued","sending"].includes(message.status)) {
     const link = messageLink(message, () => markDraftOpened(index));
-    link.textContent = "باز کردن مجدد";
+    link.textContent = appleMobile ? "باز کردن دوبارهٔ Messages" : "باز کردن مجدد";
     link.className = "button text";
     actions.append(link);
   }
@@ -488,7 +491,7 @@ function renderPreview() {
   }));
   const visible = draft.showAll ? order : [draft.selected];
   get("messages").replaceChildren(...visible.map((index) => previewCard(index, draft.showAll)));
-  if (!tabs.hidden) tabs.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (!appleMobile && !tabs.hidden) tabs.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   const target = nextPreviewRecipient();
   if(native.available){
     const candidates=recipients.filter(i=>!draft.messages[i].status);
@@ -496,21 +499,31 @@ function renderPreview() {
     return;
   }
   const save = get("save");
-  const hint = get("preview-next");
+  save.removeAttribute("aria-disabled");
+  if (appleMobile) {
+    document.querySelector(".preview-instruction").textContent =
+      "متن را کپی کنید، سپس Messages را باز کنید و متن را در پیام گیرنده بچسبانید.";
+  }
+  if (draft.saved && account?.pending()) {
+    save.textContent = account.syncFailed() ? "ثبت کامل نشده است" : "در حال ذخیرهٔ درخواست…";
+    save.href = "#preview";
+    delete save.dataset.previewTarget;
+    save.removeAttribute("aria-label");
+    save.setAttribute("aria-disabled", "true");
+    return;
+  }
   if (target >= 0) {
     const message = draft.messages[target];
-    save.textContent = draft.saved ? "باز کردن پیامک بعدی" : account ? "ثبت درخواست" : "ثبت و باز کردن پیامک";
-    save.href = smsUrl(message.phone, message.body, navigator.userAgent);
+    save.textContent = draft.saved ? (appleMobile ? "باز کردن Messages" : "باز کردن پیامک بعدی")
+      : account ? "ثبت درخواست" : (appleMobile ? "ثبت و باز کردن Messages" : "ثبت و باز کردن پیامک");
+    save.href = !draft.saved && account ? "#preview" : smsUrl(message.phone, message.body, navigator);
     save.dataset.previewTarget = String(target);
     save.setAttribute("aria-label", save.textContent + " برای " + message.name);
-    hint.textContent = previewPartyLabel(target) + ": " + message.name;
-    hint.hidden = !draft.showAll && draft.selected === target;
   } else {
     save.textContent = "مشاهدهٔ جزئیات درخواست";
     save.href = "#detail";
     delete save.dataset.previewTarget;
     save.removeAttribute("aria-label");
-    hint.hidden = true;
   }
 }
 
@@ -520,7 +533,7 @@ function saveNativeText(count){
  const save=get("save");
  save.href="#detail";delete save.dataset.previewTarget;
  save.textContent=count?"ارسال و ثبت":"مشاهدهٔ جزئیات درخواست";
- get("preview-next").hidden=true;
+ save.removeAttribute("aria-disabled");save.removeAttribute("aria-label");
  get("preview-progress-text").textContent="پیامک‌ها پس از تأیید شما از سیم‌کارت ارسال می‌شوند.";
 }
 async function sendNative(entryId,versionId,indices){
@@ -552,6 +565,9 @@ window.addEventListener("gp-entries",event=>{
  else if(route.page==="transfer"||route.page==="gold")renderList(route.page);
  else if(route.page==="report")renderReport();
  else if(route.page==="home")renderHome();
+});
+window.addEventListener("gp-sync-settled", () => {
+  if (route.page === "preview" && !native.available) renderPreview();
 });
 
 
@@ -1067,6 +1083,17 @@ document.querySelectorAll("[data-new]").forEach((node) => node.addEventListener(
 get("list-new").addEventListener("click", () => startForm(route.page));
 get("list-search").addEventListener("input", () => renderList(route.page));
 get("support").addEventListener("click", () => go("order"));
+const installButton = get("install-web-app");
+installButton.hidden = !appleMobile || navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+installButton.addEventListener("click", () => {
+  const steps = el("ol");
+  for (const text of [
+    "گلدپیامک را در Safari باز کنید.",
+    "از منوی اشتراک‌گذاری، Add to Home Screen را بزنید.",
+    "اگر گزینه Open as Web App نمایش داده شد، آن را روشن کنید و Add را بزنید."
+  ]) steps.append(el("li", text));
+  openDialog("نصب گلدپیامک روی آیفون", [steps], [closeButton()]);
+});
 get("order-back").addEventListener("click", () => {
   if (route.depth) history.back();
   else go(route.back || "more");
@@ -1091,10 +1118,12 @@ document.addEventListener("compositionend", (event) => {
   if (event.target.matches("input[data-numeric]")) localizeInput(event.target);
 }, true);
 const trackRequestViewport = () => updateRequestViewport(true);
-window.addEventListener("resize", trackRequestViewport);
-window.visualViewport?.addEventListener("resize", trackRequestViewport);
-window.visualViewport?.addEventListener("scroll", () => updateRequestViewport());
-form.addEventListener("focusin", trackRequestViewport);
+if (!appleMobile) {
+  window.addEventListener("resize", trackRequestViewport);
+  window.visualViewport?.addEventListener("resize", trackRequestViewport);
+  window.visualViewport?.addEventListener("scroll", () => updateRequestViewport());
+  form.addEventListener("focusin", trackRequestViewport);
+}
 form.addEventListener("focusout", ({ target }) => {
   if (target.matches("input") && (target.value.trim() || target.hasAttribute("aria-invalid"))) validateRequestField(target);
 });
@@ -1108,7 +1137,7 @@ form.addEventListener("submit", (event) => {
   const fields = [...form.querySelectorAll("input")].filter(field => !field.closest("[hidden]"));
   const invalid = fields.filter(field => !validateRequestField(field));
   if (invalid.length) {
-    invalid[0].focus({ preventScroll: true });
+    invalid[0].focus({ preventScroll: !appleMobile });
     updateRequestViewport(true);
     return;
   }
@@ -1118,7 +1147,7 @@ form.addEventListener("submit", (event) => {
   } catch (error) {
     get("error").textContent = error.message;
     get("error").hidden = false;
-    get("error").focus({ preventScroll: true });
+    get("error").focus({ preventScroll: !appleMobile });
     updateRequestViewport(true);
   }
 });
@@ -1145,7 +1174,7 @@ get("save").addEventListener("click", (event) => {
     if (account.pending()) { event.preventDefault(); notify("ابتدا منتظر ذخیره اطلاعات بمانید."); return; }
     if (!draft.saved) {
       event.preventDefault();
-      if (storeDraft()) { renderPreview(); account.whenIdle().then(() => { if (route.page==="preview") renderPreview(); }); }
+      if (storeDraft()) renderPreview();
       return;
     }
   }

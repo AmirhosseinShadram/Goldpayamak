@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {checkMigration,configureOwner,importSnapshot,openDB,passwordHash} from './db.mjs';
 import {makeServer} from './server.mjs';
-import {prepare} from '../web-app/web/messages.mjs';
+import {prepare,smsUrl} from '../web-app/web/messages.mjs';
 
 const directory=mkdtempSync(join(tmpdir(),'goldpayamak-migration-'));
 const path=join(directory,'legacy.sqlite');
@@ -115,6 +115,9 @@ try{
  assert.equal((await saveEntries([forged,goldEntry],2)).status,400);
  const cancelled={...entry,revisions:[correction,version('cancel',{...amended,note:'درخواست لغو شد'},'cancel',amended)]};
  assert.equal((await saveEntries([cancelled,goldEntry],2)).status,200);
+ const openedGold={...goldEntry,messages:goldEntry.messages.map(message=>({...message,status:'opened',statusSource:'manual',nativeAttempt:null}))};
+ assert.equal((await saveEntries([cancelled,openedGold],3)).status,200);
+ assert.equal((await call('/api/session',{token:member})).result.data.entries[1].messages[0].status,'opened');
 
  const created={phone:'09123333333',label:'New member',names:['علی'],enabled:true};
  assert.equal((await save(admin,created)).status,400);
@@ -158,7 +161,7 @@ try{
   assert.equal(snapshot.prepare('PRAGMA quick_check').get().quick_check,'ok');
   assert.equal(snapshot.prepare('SELECT count(*) n FROM gp_identities').get().n,3);
   assert.equal(snapshot.prepare('SELECT count(*) n FROM gp_sessions').get().n,0);
-  assert.equal(snapshot.prepare("SELECT revision FROM gp_data WHERE user_id=? AND bucket='entries'").get(memberId).revision,3);
+  assert.equal(snapshot.prepare("SELECT revision FROM gp_data WHERE user_id=? AND bucket='entries'").get(memberId).revision,4);
  }finally{snapshot.close();}
  assert.equal((await call('/api/session',{token:admin})).status,200);
  const {password,...disabled}=revised;
@@ -208,6 +211,23 @@ try{
  const page=await (await fetch(origin+'/')).text();
  assert.match(page,/id="local-phone"/);
  assert.doesNotMatch(page,/type="email"/);
+ assert.doesNotMatch(page,/id="preview-next"/);
+ assert.match(page,/rel="apple-touch-icon" sizes="180x180"/);
+ const manifestResponse=await fetch(origin+'/manifest.webmanifest');
+ assert.match(manifestResponse.headers.get('content-type'),/^application\/manifest\+json/);
+ const manifest=await manifestResponse.json();
+ assert.equal(manifest.display,'standalone');
+ assert.equal(manifest.start_url,'/');
+ for(const size of [180,192,512]){
+  const icon=await fetch(origin+'/assets/goldpayamak-'+size+'.png');
+  assert.equal(icon.headers.get('content-type'),'image/png');
+  const png=Buffer.from(await icon.arrayBuffer());
+  assert.equal(png.readUInt32BE(16),size);
+  assert.equal(png.readUInt32BE(20),size);
+ }
+ assert.equal(smsUrl('09123456789','متن','iPhone'),'sms:09123456789');
+ assert.equal(smsUrl('09123456789','متن',{userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5}),'sms:09123456789');
+ assert.match(smsUrl('09123456789','متن','Android'),/^sms:09123456789\?body=/);
  assert.equal((await fetch(origin+'/state/goldpayamak.sqlite')).status,404);
 
  const imported=openDB(':memory:');

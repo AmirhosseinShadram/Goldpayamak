@@ -164,6 +164,12 @@ dialog .field { --field-bg: var(--dialog); }
   width: min(100%,560px); padding: 10px 16px max(10px,env(safe-area-inset-bottom)); border-top: 1px solid var(--soft-edge); background: var(--bar);
 }
 .request-actions .button { min-height: 48px; }
+.gp-apple-mobile.gp-request-active #app-header { position: static; }
+.gp-apple-mobile #request-page { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.gp-apple-mobile .request-actions {
+  position: static; width: auto; transform: none; padding: 0; border: 0; background: transparent;
+}
+.gp-apple-mobile #request :is(input,textarea) { font-size: max(16px, 1rem); }
 @media (min-width: 520px) { .request-columns { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 .intro { margin-bottom: 10px; font-size: .9rem; }
 .message { background: var(--gold-soft); color: var(--on-soft); border-radius: 16px; padding: 16px 18px; }
@@ -322,7 +328,7 @@ input[type="tel"] { font-size: 1.06rem; }
 .preview-card .actions .button { color: var(--gold); min-height: 40px; padding-inline: 9px; }
 #preview { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 #preview-footer { background: var(--bar); border-top: 1px solid var(--soft-edge); }
-#preview-next { color: var(--muted); text-align: center; font-size: .8rem; margin-bottom: 6px; }
+#save[aria-disabled="true"] { opacity: .65; cursor: default; }
 
 /* Request status: independent delivery and reply, one control per party. */
 .badge.pending-status { background: var(--gold-soft); color: var(--on-soft); }
