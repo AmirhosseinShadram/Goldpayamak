@@ -338,6 +338,15 @@ dialog.status-sheet #dialog-body { display: grid; gap: 8px; min-height: 0; overf
 .admin-user-head strong {overflow-wrap:anywhere;}
 .admin-user-email{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;display:block;text-align:right;color:var(--muted);font-size:.875rem;}
 .admin-user-names{display:flex;flex-wrap:wrap;gap:5px;}
+.admin-user-names > p { overflow-wrap:anywhere; }
+.admin-name-details { width:100%; min-width:0; }
+.admin-name-details summary { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; min-height:44px; list-style:none; }
+.admin-name-details summary::-webkit-details-marker { display:none; }
+.admin-name-preview { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.admin-name-toggle { color:var(--gold); font-size:.875rem; }
+.admin-name-full { display:flex; flex-wrap:wrap; gap:6px; list-style:none; padding:4px 0 0; margin:0; }
+.admin-name-details:not([open]) .admin-name-full { display:none; }
+.admin-name-full .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .admin-user .actions{display:flex;flex-wrap:wrap;gap:5px;}
 .admin-user .actions .button {min-height:40px;}
 .admin-form {display:grid;gap:13px;}

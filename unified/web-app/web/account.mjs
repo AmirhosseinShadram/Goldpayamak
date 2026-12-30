@@ -123,6 +123,8 @@ function accountAdapter(session) {
 let adminUsers=[];
 let adminRequest=0;
 let showArchive=false;
+let adminListRendered=false;
+const adminPresenceViews=new Map();
 
 function fitAdminEditor(dialog,body){
  const viewport=window.visualViewport,events=new AbortController();
@@ -352,8 +354,47 @@ function adminForm(adapter,user=null) {
  });
  $('dialog-body').replaceChildren(form);$('dialog-actions').replaceChildren(save,btn('انصراف','text',()=>dialog.close()));dialog.showModal();
 }
+function updateAdminPresence(user){
+ const view=adminPresenceViews.get(user.id);
+ if(!view)return;
+ const {badge,time}=view;
+ const online=user.online===true,text=online?'آنلاین':'آفلاین';
+ if(badge.textContent!==text){
+  badge.textContent=text;
+  badge.className='badge '+(online?'confirmed':'neutral');
+ }
+ const showTime=!online&&Number.isFinite(user.lastSeenAt)&&user.lastSeenAt>0;
+ if(time.hidden===showTime)time.hidden=!showTime;
+ if(showTime){
+  const date=new Date(user.lastSeenAt),iso=date.toISOString();
+  if(time.dateTime!==iso){
+   time.dateTime=iso;
+   time.textContent='آخرین فعالیت: '+date.toLocaleString('fa-IR');
+  }
+ }
+}
+
+function adminNameSummary(names){
+ const text=names.join('، ');
+ if(names.length<=2&&text.length<=34)return create('p','نام‌های طرف ۲: '+(text||'تعیین نشده'));
+ const details=create('details','','admin-name-details');
+ const summary=create('summary');
+ const preview=create('span','نام‌های طرف ۲: '+names.slice(0,2).join('، '),'admin-name-preview');
+ const collapsed=names.length>2?'و '+localDigit(names.length-2)+' نام دیگر':'نمایش کامل';
+ const action=create('span',collapsed,'admin-name-toggle');
+ summary.append(preview,action);
+ details.addEventListener('toggle',()=>{action.textContent=details.open?'جمع کردن':collapsed;});
+ const full=create('ul','','admin-name-full');
+ full.setAttribute('aria-label','همه نام‌های مجاز طرف ۲');
+ full.append(...names.map(name=>create('li',name,'badge neutral')));
+ details.append(summary,full);
+ return details;
+}
+
 function drawAdmin(adapter) {
  const list=$('admin-list');const rawQuery=$('admin-search').value.trim().toLowerCase();const query=localLogin?(phoneNumber(rawQuery)||latinDigits(rawQuery)):rawQuery;list.replaceChildren();
+ adminListRendered=true;
+ adminPresenceViews.clear();
  const found=adminUsers.filter(user=>(!localLogin||!!user.archivedAt===showArchive)&&
   [user.label,accountValue(user),...user.names].join(' ').toLowerCase().includes(query));
  if(!found.length){list.append(create('p',query?'کاربری پیدا نشد.':showArchive?'بایگانی خالی است.':'هنوز کاربری تعریف نشده است.','empty'));return;}
@@ -366,17 +407,17 @@ function drawAdmin(adapter) {
   const names=create('div','','admin-user-names');
   if(localLogin){
    status.className='admin-presence';
-   status.replaceChildren(create('span',user.online?'آنلاین':'آفلاین',user.online?'badge confirmed':'badge neutral'));
-   if(!user.online&&user.lastSeenAt){
-    const time=create('time','آخرین فعالیت: '+new Date(user.lastSeenAt).toLocaleString('fa-IR'),'muted');
-    time.dateTime=new Date(user.lastSeenAt).toISOString();status.append(time);
-   }
-   names.append(create('p','نام‌های طرف ۲: '+(user.names.join('، ')||'تعیین نشده')));
+   status.setAttribute('aria-live','off');
+   const badge=create('span'),time=create('time','','muted');
+   status.replaceChildren(badge,time);
+   adminPresenceViews.set(user.id,{badge,time});
+   updateAdminPresence(user);
+   names.append(adminNameSummary(user.names));
   }else names.append(...(user.names.length?user.names.map(n=>create('span',n,'badge')):[create('span','بدون نام مجاز','badge neutral')]));
   const actions=create('div','','actions');
   if(!archived)actions.append(btn('ویرایش','outline',()=>adminForm(adapter,user)));
-  if(localLogin)actions.append(btn(archived?'بازیابی':'حذف کاربر','outline',async event=>{
-   if(!confirm(archived?'دسترسی این حساب بازیابی شود؟':'کاربر بایگانی شود و دسترسی او قطع شود؟ سوابق برای بازیابی حفظ می‌شوند.'))return;
+  if(localLogin)actions.append(btn(archived?'بازیابی':'بایگانی کاربر','outline',async event=>{
+   if(!confirm(archived?'دسترسی «'+user.label+'» بازیابی شود؟':'حساب «'+user.label+'» بایگانی شود؟ دسترسی قطع می‌شود و سوابق برای بازیابی حفظ می‌شوند.'))return;
    const control=event.currentTarget;
    control.disabled=true;
    try{
@@ -395,15 +436,34 @@ function drawAdmin(adapter) {
 async function renderAdmin(adapter,quiet=false) {
  if(adapter.user.role!=='superadmin')return;
  const request=++adminRequest;
- if(!quiet&&!adminUsers.length)$('admin-list').replaceChildren(create('p','در حال دریافت کاربران…','muted'));
+ if(!quiet&&!adminUsers.length){
+  adminListRendered=false;
+  $('admin-list').replaceChildren(create('p','در حال دریافت کاربران…','muted'));
+ }
  try {
   const result=await api('/api/admin/users');
   if(request!==adminRequest)return;
-  if(!quiet||JSON.stringify(adminUsers)!==JSON.stringify(result.users)){adminUsers=result.users;drawAdmin(adapter);}
+  const previous=adminUsers;
+  adminUsers=result.users;
+  if(localLogin){
+   const cardData=({id,phone,label,enabled,archivedAt,names})=>JSON.stringify([id,phone,label,enabled,archivedAt,names]);
+   if(!adminListRendered||previous.length!==adminUsers.length||
+      adminUsers.some((user,index)=>cardData(user)!==cardData(previous[index]))){
+    drawAdmin(adapter);
+   }else{
+    for(const [index,user] of adminUsers.entries()){
+     if(user.online!==previous[index].online||user.lastSeenAt!==previous[index].lastSeenAt)updateAdminPresence(user);
+    }
+   }
+  }else if(!quiet||JSON.stringify(previous)!==JSON.stringify(adminUsers))drawAdmin(adapter);
  }catch(e){
   if(request!==adminRequest)return;
   if(localLogin&&[401,403].includes(e.status))showLogin(e.message,e.status);
-  else if(!quiet)$('admin-list').replaceChildren(create('p',e.message,'error'));
+  else if(!quiet){
+   adminListRendered=false;
+   adminPresenceViews.clear();
+   $('admin-list').replaceChildren(create('p',e.message,'error'));
+  }
  }
 }
 function installAdmin(adapter) {
