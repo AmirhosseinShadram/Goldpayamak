@@ -10,21 +10,62 @@ docker compose build
 docker compose up -d app
 ```
 
-اگر بکاپ D1 دارید، قبل از ایجاد سوپرادمین و قبل از اتصال دامنه فایل را **خصوصی** به VPS منتقل کنید. ایمیل واقعی مدیر را جایگزین کنید. بکاپ را هرگز به GitHub اضافه نکنید.
+## ساخت یا بازنشانی رمز سوپرادمین
+
+از مسیر `unified/selfhost`، شماره موبایل واقعی مدیر را جایگزین کنید. رمز را در اعلان مخفی وارد کنید:
+
+```sh
+read -r -s -p 'Owner password: ' gp_owner_password
+printf '\n'
+printf '%s\n' "$gp_owner_password" | docker compose exec -T app node selfhost/cli.mjs owner '09123456789'
+unset gp_owner_password
+```
+
+اگر مدیر وجود دارد، برای بازنشانی رمز همان شماره ثبت‌شده را وارد کنید. سوپرادمین از پنل، شماره، رمز اولیه، نام‌های مجاز و وضعیت کاربران را تنظیم می‌کند. تغییر شماره یا رمز کاربر، نشست‌های قبلی او را باطل می‌کند. حساب غیرفعال قادر به ورود نیست.
+
+## به‌روزرسانی نصب قبلی به ورود با موبایل
+
+اگر نصب قبلی حساب دارد، روی سرور یک فایل خصوصی برای نگاشت شماره‌ها بسازید. `owner` شماره سوپرادمین فعلی است. در `users` برای هر حساب عادی، ایمیل قبلی را به شماره همان حساب نگاشت کنید. برای هر نفر شماره متفاوت لازم است. اگر مدیر قبلی وجود ندارد، کلید `owner` را حذف کنید. اگر هیچ حسابی وجود ندارد، فایل لازم نیست.
+
+```json
+{
+  "owner": "09123456789",
+  "users": {
+    "member@example.com": "09121234567"
+  }
+}
+```
+
+از شل سرور و مسیر `unified/selfhost` فایل خصوصی را به فضای پایدار برنامه منتقل کنید:
+
+```sh
+docker compose exec -T app sh -c 'umask 077; cat > /app/state/phone-migration.json' < /secure/path/phone-migration.json
+```
+
+فایل را به GitHub اضافه نکنید. قبل از اولین استقرار این تغییر، در ریشه مخزن با `git pull --ff-only` نسخه جدید اسکریپت را دریافت کنید. سپس اسکریپت را اجرا کنید:
+
+```sh
+bash /opt/Goldpayamak/unified/selfhost/deploy.sh
+```
+
+اسکریپت ابتدا نگاشت را بدون تغییر دیتابیس بررسی می‌کند و بکاپ می‌گیرد. برنامه جدید هنگام شروع، ساختار حساب‌ها و رمزها را در یک تراکنش منتقل می‌کند و شناسه‌ها، سوابق و تنظیمات را حفظ می‌کند. کاربران بعد از مهاجرت با شماره و رمز قبلی دوباره وارد می‌شوند. پس از تأیید ورود و مشاهده سوابق با نسخه جدید، نسخه داخل فضای برنامه را پاک کنید:
+
+```sh
+docker compose exec -T app rm -- /app/state/phone-migration.json
+```
+
+## واردسازی بکاپ قدیمی D1
+
+اگر قرار است بکاپ D1 را وارد کنید، قبل از ساخت دستی مدیر و قبل از اتصال دامنه، بکاپ و فایل نگاشت شماره را خصوصی به سرور منتقل کنید. برای این مسیر، `owner` و شماره همه حساب‌های بکاپ را وارد کنید.
+
 ```sh
 docker compose exec -T app sh -c 'umask 077; cat > /app/state/import.json' < /secure/path/goldpayamak-d1-backup.json
-docker compose exec -T app node selfhost/cli.mjs import /app/state/import.json OWNER_EMAIL
-docker compose exec -T app rm /app/state/import.json
+docker compose exec -T app sh -c 'umask 077; cat > /app/state/import-phones.json' < /secure/path/phone-migration.json
+docker compose exec -T app node selfhost/cli.mjs import /app/state/import.json /app/state/import-phones.json
+docker compose exec -T app rm -- /app/state/import.json /app/state/import-phones.json
 ```
-واردسازی فقط روی دیتابیس خالی مجاز است و شناسه مدیر قبلی را نگه می‌دارد؛ اگر مالک مبهم باشد بدون تغییر دیتابیس متوقف می‌شود. رمزهای قبلی ChatGPT قابل انتقال نیستند.
 
-رمز اولیه مدیر (حداقل ۱۲ و حداکثر ۱۲۸ کاراکتر) را بدون ثبت در تاریخچه شل وارد کنید. همین دستور برای بازنشانی رمز مدیر نیز قابل استفاده است:
-```sh
-read -rsp 'Owner password: ' GP_PASSWORD; echo
-printf '%s\n' "$GP_PASSWORD" | docker compose exec -T app node selfhost/cli.mjs owner OWNER_EMAIL
-unset GP_PASSWORD
-```
-از حساب مدیر وارد پنل شوید و کاربران/نام‌های مجاز و رمز اولیه هرکدام را تعیین کنید. سوابق بر اساس شناسه کاربر جدا می‌مانند. بازنشانی رمز، نشست‌های کاربر را باطل می‌کند. مدیر حساب غیرفعال را نیز می‌تواند بازنشانی کند؛ حساب غیرفعال قادر به ورود نیست.
+واردسازی به دیتابیس خالی نیاز دارد. اگر مالک بکاپ قابل تشخیص باشد، شناسه قبلی او حفظ می‌شود. پس از واردسازی با شماره نگاشت‌شده برای مدیر رمز تنظیم کنید و از پنل برای کاربران رمز اولیه بسازید.
 
 برای HTTPS عمومی، رکورد A دامنه goldpayamakbot.ir را به IPv4 سرور جدید تغییر دهید، AAAA قدیمی را اصلاح یا حذف کنید، پورت‌های TCP 80 و 443 را باز کنید و سپس:
 ```sh
@@ -48,4 +89,4 @@ chmod 600 ./backup-YYYY-MM-DD.sqlite
 node selfhost/build.mjs # from unified/
 node selfhost/test.mjs
 ```
-تست محلی API بررسی می‌کند: ورود، شناسه انتقال‌یافته مدیر، جداسازی داده، مجوز کاربران، درخواست جعلی، خروج. نصب واقعی Docker، DNS/TLS و گوشی باید روی VPS و دستگاه بررسی شوند.
+تست محلی مهاجرت و API، حفظ شناسه‌ها و سوابق، حفظ رمز هنگام مهاجرت SQLite، رد نگاشت ناقص و تکراری، ورود با موبایل، مدیریت حساب و جداسازی داده‌ها را بررسی می‌کند. نصب واقعی Docker، DNS/TLS و گوشی باید روی VPS و دستگاه بررسی شوند.

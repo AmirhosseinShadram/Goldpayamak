@@ -1,6 +1,10 @@
 import { keys, read, loadEntries } from './store.mjs';
 import { native } from './native.mjs';
+import { latinDigits, phoneNumber } from './messages.mjs';
 const $=id=>document.getElementById(id);
+const localLogin=$('login-link')?.tagName==='FORM';
+const accountField=localLogin?'phone':'email';
+const accountValue=user=>user[accountField];
 const create=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 const btn=(label,cls,fn)=>{const e=create('button',label,'button '+cls);e.type='button';e.addEventListener('click',fn);return e;};
 const accountKeys = Object.fromEntries(Object.entries(keys).map(([name,key])=>[key,name]));
@@ -72,7 +76,7 @@ function accountAdapter(session) {
   renderAdmin:()=>void renderAdmin(adapter),
  };
  $('sync-retry').onclick=()=>{failed=null;void drain()};
- $('sync-backup').onclick=()=>download({email:user.email,data},'goldpayamak-unsaved-backup.json');
+ $('sync-backup').onclick=()=>download({[accountField]:accountValue(user),data},'goldpayamak-unsaved-backup.json');
  window.addEventListener('beforeunload',event=>{if(adapter.pending()){event.preventDefault();event.returnValue='';}});
  $('logout').addEventListener('click',event=>{if(adapter.pending()){event.preventDefault();alert('ابتدا ذخیره اطلاعات را کامل کنید یا از داده‌ها خروجی بگیرید.');}});
  // Revalidate on return from the system SMS app or a long background period.
@@ -122,36 +126,58 @@ function adminForm(adapter,user=null) {
  const form=create('div','','admin-form');
  const field=(title,tag,type,val)=>{const label=create('label',title);const input=create(tag);if(type)input.type=type;input.value=val;label.append(input);form.append(label);return input;};
  const label=field('نام کاربر','input','text',user?.label??'');label.maxLength=80;
- const email=field('ایمیل حساب ChatGPT','input','email',user?.email??'');email.readOnly=!!user;email.maxLength=254;
+ const identifier=field(localLogin?'شماره موبایل':'ایمیل حساب ChatGPT','input',localLogin?'tel':'email',user?accountValue(user):'');
+ identifier.readOnly=!!user&&!localLogin;
+ identifier.maxLength=localLogin?40:254;
+ let password;
+ if(localLogin){
+  identifier.dir='ltr';
+  identifier.autocomplete='off';
+  password=field(user?'رمز عبور جدید (اختیاری)':'رمز عبور (حداقل ۱۲ کاراکتر)','input','password','');
+  password.autocomplete='new-password';
+  password.minLength=12;
+  password.maxLength=128;
+ }
  const names=field('نام‌های مجاز (هر نام در یک خط)','textarea','',(user?.names??[]).join('\n'));names.placeholder='امیر\nعلی';names.maxLength=8100;
  const switchLabel=create('label','','admin-enabled');const enabled=create('input');enabled.type='checkbox';enabled.checked=user?.enabled??true;switchLabel.append(enabled,create('span','حساب فعال باشد'));form.append(switchLabel);
  const error=create('p','','error');error.setAttribute('role','alert');form.append(error);
  const save=btn('ذخیره کاربر','primary',async()=>{
   const list=[...new Set(names.value.split(/[\n،,]/).map(x=>x.trim().normalize('NFC')).filter(Boolean))];
-  if(!label.value.trim()||!email.value.trim()||!email.validity.valid||list.some(x=>x.length>80)||list.length>100){error.textContent='نام، ایمیل و نام‌های مجاز را بررسی کنید.';return;}
+  const value=localLogin?phoneNumber(identifier.value):identifier.value.trim();
+  if(!label.value.trim()||!value||!identifier.validity.valid||list.some(x=>x.length>80)||list.length>100){
+   error.textContent=localLogin?'نام، شماره موبایل و نام‌های مجاز را بررسی کنید.':'نام، ایمیل و نام‌های مجاز را بررسی کنید.';
+   return;
+  }
+  if(localLogin&&(!user||password.value)&&(password.value.length<12||password.value.length>128)){
+   error.textContent='رمز باید بین ۱۲ تا ۱۲۸ کاراکتر باشد.';
+   return;
+  }
+  const details={label:label.value.trim(),[accountField]:value,names:list,enabled:enabled.checked};
+  if(localLogin&&user)details.id=user.id;
+  if(localLogin&&password.value)details.password=password.value;
   save.disabled=true;
-  try {await api('/api/admin/users',{method:'PUT',body:JSON.stringify({label:label.value.trim(),email:email.value.trim(),names:list,enabled:enabled.checked})});dialog.close();await renderAdmin(adapter);}
+  try {await api('/api/admin/users',{method:'PUT',body:JSON.stringify(details)});dialog.close();await renderAdmin(adapter);}
   catch(e){error.textContent=e.message;}finally{save.disabled=false;}
  });
  $('dialog-body').replaceChildren(form);$('dialog-actions').replaceChildren(save,btn('انصراف','text',()=>dialog.close()));dialog.showModal();
 }
 function drawAdmin(adapter) {
- const list=$('admin-list');const query=$('admin-search').value.trim().toLowerCase();list.replaceChildren();
- const found=adminUsers.filter(u=>(u.label+' '+u.email+' '+u.names.join(' ')).toLowerCase().includes(query));
+ const list=$('admin-list');const rawQuery=$('admin-search').value.trim().toLowerCase();const query=localLogin?(phoneNumber(rawQuery)||latinDigits(rawQuery)):rawQuery;list.replaceChildren();
+ const found=adminUsers.filter(u=>(u.label+' '+accountValue(u)+' '+u.names.join(' ')).toLowerCase().includes(query));
  if(!found.length){list.append(create('p',query?'کاربری پیدا نشد.':'هنوز کاربری تعریف نشده است.','empty'));return;}
  for(const user of found) {
   const card=create('article','','record admin-user'),head=create('div','','admin-user-head');
   head.append(create('strong',user.label),create('span',user.enabled?'فعال':'غیرفعال','badge '+(user.enabled?'confirmed':'cancelled')));
-  const email=create('bdi',user.email,'admin-user-email');
+  const identifier=create('bdi',accountValue(user),'admin-user-email');
   const status=create('p',user.registered?'حساب متصل شده':'هنوز وارد نشده','muted');
   const names=create('div','','admin-user-names');
   names.append(...(user.names.length?user.names.map(n=>create('span',n,'badge')):[create('span','بدون نام مجاز','badge neutral')]));
   const actions=create('div','','actions');
   actions.append(btn('ویرایش','outline',()=>adminForm(adapter,user)),btn('خروجی سوابق','text',async()=>{
-   try{const result=await api('/api/admin/export?email='+encodeURIComponent(user.email));download(result,'goldpayamak-user-export.json');}
+   try{const result=await api('/api/admin/export?'+accountField+'='+encodeURIComponent(accountValue(user)));download(result,'goldpayamak-user-export.json');}
    catch(e){alert(e.message);}
   }));
-  card.append(head,email,status,names,actions);list.append(card);
+  card.append(head,identifier,status,names,actions);list.append(card);
  }
 }
 async function renderAdmin(adapter) {
@@ -166,7 +192,7 @@ function installAdmin(adapter) {
  $('admin-add').onclick=()=>adminForm(adapter);
  $('admin-search').oninput=()=>drawAdmin(adapter);
  $('admin-export-users').onclick=async()=>{try{download(await api('/api/admin/users'),'goldpayamak-accounts-export.json')}catch(e){alert(e.message)}};
- $('admin-export-self').onclick=async()=>{try{download(await api('/api/admin/export?email='+encodeURIComponent(adapter.user.email)),'goldpayamak-admin-export.json')}catch(e){alert(e.message)}};
+ $('admin-export-self').onclick=async()=>{try{download(await api('/api/admin/export?'+accountField+'='+encodeURIComponent(accountValue(adapter.user))),'goldpayamak-admin-export.json')}catch(e){alert(e.message)}};
  // Never upload local history automatically. Offer an explicit owner-only migration.
  const local={entries:loadEntries(read(keys.entries,[])),contacts:read(keys.contacts,[]),preferences:read(keys.preferences,null)};
  const importEntries=local.entries.length>0&&adapter.data.entries.length===0;
@@ -190,7 +216,7 @@ async function boot() {
   const adapter=accountAdapter(session);
   globalThis.gpAccount=adapter;
   $('account-label').textContent=session.user.label;
-  $('account-email').textContent=session.user.email;
+  $('account-email').textContent=accountValue(session.user);
   $('account-names').textContent=session.user.role==='superadmin'?'سوپرادمین · دسترسی کامل به مدیریت':session.user.names.length?'نام‌های مجاز: '+session.user.names.join('، '):'هنوز نام مجازی تعیین نشده است.';
   installAdmin(adapter);
   await import('./app.mjs?v=20261229-about-support');
@@ -198,4 +224,24 @@ async function boot() {
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
 }
 $('login-retry').onclick=()=>location.reload();
+if(localLogin){
+ $('login-link').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button=event.currentTarget.querySelector('button');
+  const phone=phoneNumber($('local-phone').value);
+  if(!phone){$('login-message').textContent='شماره موبایل معتبر وارد کنید.';return;}
+  button.disabled=true;
+  try{
+   await api('/api/auth/login',{method:'POST',body:JSON.stringify({phone,password:$('local-password').value})});
+   location.reload();
+  }catch(error){$('login-message').textContent=error.message;}
+  finally{button.disabled=false;$('local-password').value='';}
+ });
+ for(const id of ['logout','switch-account'])$(id).addEventListener('click',async event=>{
+  event.preventDefault();
+  if(globalThis.gpAccount?.pending())return;
+  try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.replace('/login');}
+  catch(error){alert(error.message);}
+ });
+}
 await boot();

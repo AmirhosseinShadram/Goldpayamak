@@ -3,7 +3,7 @@ const JSON_HEADERS = {'Content-Type':'application/json; charset=utf-8','Cache-Co
 const json = (data,status=200) => new Response(JSON.stringify(data),{status,headers:JSON_HEADERS});
 const fail = (status,message) => json({error:message},status);
 const normalizeEmail = value => String(value??'').trim().toLowerCase();
-const cleanNames = list => Array.isArray(list) ? [...new Set(list.map(x=>typeof x==='string'?x.trim().normalize('NFC'):'').filter(x=>x && x.length<=80))].slice(0,100) : [];
+export const cleanNames = list => Array.isArray(list) ? [...new Set(list.map(x=>typeof x==='string'?x.trim().normalize('NFC'):'').filter(x=>x && x.length<=80))].slice(0,100) : [];
 const defaults = {entries:[],contacts:[],preferences:{dark:false,size:'normal',names:[]}};
 const eq = (a,b) => JSON.stringify(a)===JSON.stringify(b);
 const versionList = e => [e,...(e.revisions??[])];
@@ -12,6 +12,7 @@ const validReply = s => s==null || ['confirmed','disputed'].includes(s);
 const isString = (s,n) => typeof s==='string' && s.length<=n;
 const validId = s => isString(s,100) && /^[A-Za-z0-9_-]+$/.test(s);
 async function identity(request,env) {
+ if(env.localActor)return env.localActor;
  const id=request.headers.get('oai-authenticated-user-id');
  const email=normalizeEmail(request.headers.get('oai-authenticated-user-email'));
  if(!id || !email) return {error:401};
@@ -26,7 +27,7 @@ async function identity(request,env) {
  }
  return {id,email,role:'user',label:account.label,names:cleanNames(JSON.parse(account.names_json)),enabled:true};
 }
-async function buckets(env,id) {
+export async function buckets(env,id) {
  const result=await env.DB.prepare('SELECT bucket,value_json,revision FROM gp_data WHERE user_id=?').bind(id).all();
  const data={entries:[],contacts:[],preferences:{...defaults.preferences}}, revisions={entries:0,contacts:0,preferences:0};
  for(const row of result.results??[]) {

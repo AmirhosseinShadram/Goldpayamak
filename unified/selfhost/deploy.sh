@@ -30,6 +30,10 @@ deploy() {
     return 1
   fi
 
+  # Build and check the new release while the existing app is still running.
+  docker compose build app
+  docker compose run --rm --no-deps app node selfhost/cli.mjs check-migration
+
   umask 077
   install -d -m 700 /var/backups/goldpayamak
   backup_dir="$(mktemp -d "/var/backups/goldpayamak/deploy-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
@@ -43,8 +47,7 @@ deploy() {
   printf '%s\n' "$before" > "$backup_dir/previous-source-commit.txt"
   echo "Database backup: $backup_dir/database.sqlite"
 
-  # Build while the current application remains online. Do not remove volumes.
-  docker compose build app
+  # The new app applies any required migration transactionally on startup.
   docker compose up -d --no-deps --force-recreate app
   for attempt in {1..20}; do
     if docker compose exec -T app node -e 'fetch("http://127.0.0.1:8080/",{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1})' 2>/dev/null; then

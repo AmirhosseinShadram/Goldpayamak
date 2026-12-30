@@ -3,16 +3,13 @@ const path=(x)=>new URL(x,import.meta.url);
 mkdirSync(path('./build'),{recursive:true});
 cpSync(path('../web-app/web'),path('./build/web'),{recursive:true});
 writeFileSync(path('./build/worker.mjs'),"import {prepare} from '../../web-app/web/messages.mjs';\nconst ASSETS={};\n"+readFileSync(path('../web-app/worker/index.js'),'utf8'));
-const html=path('./build/web/index.html'), js=path('./build/web/account.mjs');
-let h=readFileSync(html,'utf8');
-h=h.replace(/<a id="login-link"[^>]*>.*?<\/a>/,'<form id="login-link" hidden class="admin-form"><label>ایمیل<input id="local-email" type="email" autocomplete="username" required></label><label>رمز عبور<input id="local-password" type="password" autocomplete="current-password" required></label><button class="button primary wide" type="submit">ورود</button></form>').replace(/href="\/signout-with-chatgpt[^"]*"/g,'href="/login"').replace(/ورود با حساب ChatGPT/g,'ورود به گلدپیامک');
-writeFileSync(html,h);
-let a=readFileSync(js,'utf8').replace('ایمیل حساب ChatGPT','ایمیل حساب');
-a=a.replace("const names=field(","const password=field('رمز عبور جدید (حداقل ۱۲ کاراکتر؛ برای ویرایش اختیاری)','input','password','');password.autocomplete='new-password';password.minLength=12;password.maxLength=128;\n const names=field(");
-a=a.replace("save.disabled=true;\n  try {await api('/api/admin/users'","if((!user||password.value)&&password.value.length<12){error.textContent='رمز باید حداقل ۱۲ کاراکتر باشد.';return;}\n  save.disabled=true;\n  try {await api('/api/admin/users'");
-a=a.replace("});dialog.close();await renderAdmin(adapter);","});if(password.value)await api('/api/auth/admin/password',{method:'POST',body:JSON.stringify({email:email.value.trim(),password:password.value})});dialog.close();await renderAdmin(adapter);");
-a=a.replace("await boot();",`$('login-link').addEventListener('submit',async event=>{event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;try{await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('local-email').value,password:$('local-password').value})});location.reload();}catch(e){$('login-message').textContent=e.message;}finally{button.disabled=false;$('local-password').value='';}});
-for(const id of ['logout','switch-account'])$(id).addEventListener('click',async event=>{event.preventDefault();if(globalThis.gpAccount?.pending())return;try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.replace('/login');}catch(e){alert(e.message);}});
-await boot();`);
-writeFileSync(js,a);
-if(!h.includes('local-password')||!a.includes('/api/auth/admin/password'))throw Error('Frontend patch failed');
+
+const html=path('./build/web/index.html');
+const source=readFileSync(html,'utf8');
+const transformed=source
+ .replace(/<a id="login-link"[^>]*>.*?<\/a>/,'<form id="login-link" hidden class="admin-form"><label>شماره موبایل<input id="local-phone" type="tel" dir="ltr" maxlength="40" autocomplete="username" required></label><label>رمز عبور<input id="local-password" type="password" autocomplete="current-password" required></label><button class="button primary wide" type="submit">ورود</button></form>')
+ .replace(/href="\/signout-with-chatgpt[^"]*"/g,'href="/login"')
+ .replace(/ورود با حساب ChatGPT/g,'ورود به گلدپیامک')
+ .replace(/ایمیل/g,'شماره موبایل');
+if(!transformed.includes('id="local-phone"')||!transformed.includes('id="local-password"'))throw Error('Login form replacement failed');
+writeFileSync(html,transformed);

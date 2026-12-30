@@ -1,16 +1,31 @@
 import {readFileSync,existsSync} from 'node:fs';
-import {randomUUID} from 'node:crypto';
-import {openDB,owner,normalize,emailOK,setPassword,importSnapshot} from './db.mjs';
-const db=openDB(process.env.GP_DB??'./state/goldpayamak.sqlite');
-const [cmd,arg,emailArg]=process.argv.slice(2);
-if(cmd==='import'){importSnapshot(db,JSON.parse(readFileSync(arg,'utf8')),normalize(emailArg));console.log('Imported; set owner password next.');}
-else if(cmd==='owner'){
- const email=normalize(arg);if(!emailOK(email))throw Error('Invalid owner email');
- const old=owner(db);if(old&&old.email!==email)throw Error('Existing owner email differs');
- const password=readFileSync(0,'utf8').replace(/\r?\n$/,'');
- if(!old){if(password.length<12||password.length>128)throw Error('Password must contain 12–128 characters');db.prepare('INSERT INTO gp_local_owner VALUES(1,?,?)').run(email,randomUUID());}
- await setPassword(db,email,password);console.log('Owner password configured; existing sessions revoked.');
-}else if(cmd==='backup'){
+import {DatabaseSync} from 'node:sqlite';
+import {openDB,checkMigration,normalizePhone,configureOwner,importSnapshot} from './db.mjs';
+
+const path=process.env.GP_DB??'./state/goldpayamak.sqlite';
+const [command,arg,mapFile]=process.argv.slice(2);
+if(command==='check-migration'){
+ checkMigration(path,arg);
+ console.log('Database migration preflight passed.');
+}else if(command==='backup'){
  if(!arg||existsSync(arg))throw Error('Use a new backup path');
- process.umask(0o077);db.prepare('VACUUM INTO ?').run(arg);console.log('Backup created.');
-}else throw Error('Commands: import FILE EMAIL | owner EMAIL (password on stdin) | backup NEWFILE');
+ process.umask(0o077);
+ const db=new DatabaseSync(path,{readOnly:true});
+ try{db.prepare('VACUUM INTO ?').run(arg);}finally{db.close();}
+ console.log('Backup created.');
+}else if(command==='owner'||command==='import'){
+ const db=openDB(path);
+ try{
+  if(command==='owner'){
+   const phone=normalizePhone(arg);
+   if(!phone)throw Error('Enter a valid Iranian mobile number');
+   const password=readFileSync(0,'utf8').replace(/\r?\n$/,'');
+   await configureOwner(db,phone,password);
+   console.log('Owner password configured; existing sessions revoked.');
+  }else{
+   if(!arg||!mapFile)throw Error('Use import SNAPSHOT PHONE_MAP');
+   importSnapshot(db,JSON.parse(readFileSync(arg,'utf8')),JSON.parse(readFileSync(mapFile,'utf8')));
+   console.log('Imported; set the owner password using the mapped mobile number.');
+  }
+ }finally{db.close();}
+}else throw Error('Commands: import SNAPSHOT PHONE_MAP | owner MOBILE (password on stdin) | check-migration [PHONE_MAP] | backup NEWFILE');
