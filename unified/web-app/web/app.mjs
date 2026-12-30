@@ -6,6 +6,7 @@ const account = globalThis.gpAccount;
 const get = (id) => document.getElementById(id);
 const value = (id) => get(id).value;
 const form = get("request");
+const requestPage = get("request-page");
 const partyList = get("parties");
 const senderCard = get("sender-card");
 const dialog = get("dialog");
@@ -28,6 +29,9 @@ let period = "month";
 let toastTimer;
 let formScroll = 0;
 let homeEntriesKey;
+let requestViewportFrame = 0;
+let revealRequestFocus = false;
+let requestErrorId = 0;
 const goldRow = partyRow("گیرندهٔ پیامک");
 get("gold-recipient").append(goldRow);
 
@@ -128,6 +132,7 @@ function render() {
     else node.removeAttribute("aria-current");
   });
   if (page === "home") renderHome();
+  if (page === "form") updateRequestViewport();
   if (section === "list") renderList(page);
   if (page === "contacts") renderContacts();
   if (page === "report") renderReport();
@@ -135,6 +140,72 @@ function render() {
   if (page === "detail") renderDetail();
   if (page === "settings") applyPreferences();
   if (page === "admin") account?.renderAdmin();
+}
+
+function updateRequestViewport(revealFocus = false) {
+  if (route.page !== "form") return;
+  revealRequestFocus ||= revealFocus;
+  if (requestViewportFrame) return;
+  requestViewportFrame = requestAnimationFrame(() => {
+    requestViewportFrame = 0;
+    const reveal = revealRequestFocus;
+    revealRequestFocus = false;
+    if (route.page !== "form") return;
+    const viewport = window.visualViewport;
+    const top = viewport?.offsetTop ?? 0;
+    const bottom = top + (viewport?.height ?? window.innerHeight);
+    const inset = viewport && viewport.scale <= 1.05
+      ? Math.max(0, document.documentElement.clientHeight - bottom) : 0;
+    requestPage.style.setProperty("--request-keyboard-gap", inset + "px");
+    const focused = document.activeElement;
+    if (!reveal || !form.contains(focused) || focused.closest("#request-actions")) return;
+    const rect = focused.getBoundingClientRect();
+    const visibleTop = Math.max(top, get("app-header").getBoundingClientRect().bottom) + 8;
+    const visibleBottom = Math.min(bottom, get("request-actions").getBoundingClientRect().top) - 8;
+    if (rect.top < visibleTop) window.scrollBy(0, rect.top - visibleTop);
+    else if (rect.bottom > visibleBottom) window.scrollBy(0, rect.bottom - visibleBottom);
+  });
+}
+
+function showRequestFieldError(field, message) {
+  const wrapper = field.closest(".field");
+  let feedback = wrapper.querySelector(".request-field-error");
+  if (message && !feedback) {
+    feedback = el("small", "", "request-field-error");
+    feedback.id = "request-field-error-" + ++requestErrorId;
+    wrapper.append(feedback);
+    field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), feedback.id].filter(Boolean).join(" "));
+  }
+  if (feedback) {
+    feedback.textContent = message;
+    feedback.hidden = !message;
+  }
+  if (message) field.setAttribute("aria-invalid", "true");
+  else field.removeAttribute("aria-invalid");
+  return !message;
+}
+
+function validateRequestField(field) {
+  const text = field.value.trim();
+  let message = "";
+  if (field.id === "sender") {
+    if (!text) message = "نام خودتان را وارد یا انتخاب کنید.";
+    else if (account && account.user.role !== "superadmin" && !account.user.names.includes(text.normalize("NFC"))) {
+      message = "نام خودتان را از فهرست مجاز انتخاب کنید.";
+    }
+  } else if (field.matches(".party-name")) {
+    if (!text) message = "نام طرف معامله را وارد کنید.";
+  } else if (field.matches(".party-phone")) {
+    if (!phoneNumber(text)) message = "شماره موبایل معتبر وارد کنید.";
+  } else if (field.id === "transfer-amount") {
+    if (active.unit === "grams" && !weight(text)) message = "وزن طلا را بیشتر از صفر وارد کنید.";
+    if (active.unit === "toman" && !currency(text)) message = "مبلغ را به تومان و بیشتر از صفر وارد کنید.";
+  } else if (field.id === "gold-amount" && !currency(text)) {
+    message = "مبلغ معامله را به تومان و بیشتر از صفر وارد کنید.";
+  } else if (field.id === "gold-rate" && !currency(text)) {
+    message = "فی طلایی را به تومان و بیشتر از صفر وارد کنید.";
+  }
+  return showRequestFieldError(field, message);
 }
 
 function localizeInput(input) {
@@ -168,6 +239,9 @@ function partyRow(title, party = {}) {
   const put = (selected) => {
     name.value = selected.name;
     phone.value = latinDigits(selected.phone);
+    for (const field of [name, phone]) {
+      if (field.hasAttribute("aria-invalid")) validateRequestField(field);
+    }
   };
   row.querySelector(".app-contacts").addEventListener("click", () => chooseContact(put));
   row.querySelector(".device-contacts").addEventListener("click", async () => {
@@ -199,10 +273,15 @@ function labelParties() {
 }
 
 function setUnit(next, clear = false) {
-  if (clear && active.unit !== next) get("transfer-amount").value = "";
+  const amount = get("transfer-amount");
+  if (clear && active.unit !== next) {
+    amount.value = "";
+    showRequestFieldError(amount, "");
+  }
   active.unit = next;
   setPressed("[data-unit]", "unit", next);
   get("amount-label").textContent = next === "grams" ? "وزن طلا (گرم)" : "مبلغ به تومان";
+  amount.inputMode = next === "grams" ? "decimal" : "numeric";
   updateAmounts();
 }
 
@@ -217,11 +296,9 @@ function startForm(mode, parent = null) {
   const base = parent && lastVersion(parent).request;
   active = { mode, kind: parent ? "correction" : "original", unit: base?.unit ?? "toman", side: base?.side ?? "sell", parent: parent?.id ?? null };
   form.reset();
+  form.querySelectorAll("input[aria-invalid]").forEach(field => showRequestFieldError(field, ""));
   get("error").hidden = true;
   get("correction-note").hidden = !parent || mode !== "transfer";
-  const noteField = get("note").closest(".field");
-  if (parent && mode === "transfer") get("correction-note").after(noteField);
-  else form.insertBefore(noteField, get("error"));
   get("note-label").textContent = parent ? "توضیحات اصلاحیه (در پیامک هم می‌رود)" : "توضیحات (اختیاری)";
   get("note").value = "";
   const limited = account && account.user.role !== "superadmin";
@@ -246,7 +323,7 @@ function startForm(mode, parent = null) {
     get("gold-amount").value = localDigits(base?.amount ?? "");
     get("gold-rate").value = localDigits(base?.rate ?? "");
   }
-  get("sender-heading").hidden = mode !== "transfer";
+  get("sender-heading").textContent = mode === "transfer" ? "طرف ۲ (شما)" : "نام شما در معامله";
   senderCard.classList.toggle("in-party", mode === "transfer");
   setUnit(active.unit);
   setPressed("[data-side]", "side", active.side);
@@ -869,15 +946,21 @@ function chooseContact(put) {
 }
 
 function senderDialog() {
+  const selectName = name => {
+    const sender = get("sender");
+    sender.value = name;
+    showRequestFieldError(sender, "");
+    dialog.close();
+  };
   if (account && account.user.role !== "superadmin") {
-    openDialog("انتخاب نام مجاز", account.user.names.map(name => button(name, "outline wide", () => { get("sender").value=name; dialog.close(); })),[closeButton()]);
+    openDialog("انتخاب نام مجاز", account.user.names.map(name => button(name, "outline wide", () => selectName(name))),[closeButton()]);
     return;
   }
   const results = el("div", "", "stack");
   const draw = () => {
     results.replaceChildren(...(preferences.names.length ? preferences.names.map((name) => {
       const row = el("div", "", "person-row");
-      row.append(button(name, "text", () => { get("sender").value = name; dialog.close(); }),
+      row.append(button(name, "text", () => selectName(name)),
         button("حذف", "text danger", () => {
           savePreferences({ ...preferences, names: preferences.names.filter((saved) => saved !== name) });
           draw();
@@ -1007,18 +1090,36 @@ document.addEventListener("input", (event) => {
 document.addEventListener("compositionend", (event) => {
   if (event.target.matches("input[data-numeric]")) localizeInput(event.target);
 }, true);
-form.addEventListener("input", () => {
+const trackRequestViewport = () => updateRequestViewport(true);
+window.addEventListener("resize", trackRequestViewport);
+window.visualViewport?.addEventListener("resize", trackRequestViewport);
+window.visualViewport?.addEventListener("scroll", () => updateRequestViewport());
+form.addEventListener("focusin", trackRequestViewport);
+form.addEventListener("focusout", ({ target }) => {
+  if (target.matches("input") && (target.value.trim() || target.hasAttribute("aria-invalid"))) validateRequestField(target);
+});
+form.addEventListener("input", ({ target }) => {
   get("error").hidden = true;
+  if (target.matches("input[aria-invalid]")) validateRequestField(target);
   updateAmounts();
 });
 form.addEventListener("submit", (event) => {
   event.preventDefault();
+  const fields = [...form.querySelectorAll("input")].filter(field => !field.closest("[hidden]"));
+  const invalid = fields.filter(field => !validateRequestField(field));
+  if (invalid.length) {
+    invalid[0].focus({ preventScroll: true });
+    updateRequestViewport(true);
+    return;
+  }
   formScroll = window.scrollY;
   try {
     preview(formRequest(), active.kind, active.parent);
   } catch (error) {
     get("error").textContent = error.message;
     get("error").hidden = false;
+    get("error").focus({ preventScroll: true });
+    updateRequestViewport(true);
   }
 });
 get("preview-all").addEventListener("click", () => {
