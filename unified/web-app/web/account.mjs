@@ -25,6 +25,7 @@ function showLogin(text,status) {
  $('switch-account').hidden=status!==403;
  $('login-retry').hidden=status===401||status===403;
 }
+const namesChanged=(a,b)=>JSON.stringify(a.names)!==JSON.stringify(b.names)||JSON.stringify(a.partyNames)!==JSON.stringify(b.partyNames);
 function accountAdapter(session) {
  const {user,data,revisions}=session;
  const queue=[];let busy=false,failed=null,waiters=[],external=false;
@@ -104,7 +105,7 @@ function accountAdapter(session) {
   try{
    const fresh=await api('/api/session');
    if(adapter.pending()||syncing)return;
-   if(fresh.user.id!==user.id||JSON.stringify(fresh.user.names)!==JSON.stringify(user.names)) {location.reload();return;}
+   if(fresh.user.id!==user.id||namesChanged(fresh.user,user)) {location.reload();return;}
    if(fresh.revisions.entries>revisions.entries){data.entries=fresh.data.entries;revisions.entries=fresh.revisions.entries;window.dispatchEvent(new CustomEvent('gp-entries',{detail:data.entries}));}
   }catch(error){if([401,403].includes(error.status))showLogin(error.message,error.status);}
  },15000);
@@ -114,12 +115,13 @@ function accountAdapter(session) {
   try {
    const fresh=await api('/api/session');
    if(fresh.user.id!==user.id){location.reload();return;}
-   if(JSON.stringify(fresh.user.names)!==JSON.stringify(user.names)||Object.keys(revisions).some(k=>fresh.revisions[k]!==revisions[k])) location.reload();
+   if(namesChanged(fresh.user,user)||Object.keys(revisions).some(k=>fresh.revisions[k]!==revisions[k])) location.reload();
   } catch(error){if([401,403].includes(error.status))showLogin(error.message,error.status);}
  });
  return adapter;
 }
 let adminUsers=[];
+let adminRequest=0;
 function adminForm(adapter,user=null) {
  const dialog=$('dialog');if(dialog.open)dialog.close();dialog.className='';
  $('dialog-title').textContent=user?'ویرایش کاربر':'کاربر جدید';
@@ -138,13 +140,17 @@ function adminForm(adapter,user=null) {
   password.minLength=12;
   password.maxLength=128;
  }
- const names=field('نام‌های مجاز (هر نام در یک خط)','textarea','',(user?.names??[]).join('\n'));names.placeholder='امیر\nعلی';names.maxLength=8100;
+ const names=field(localLogin?'نام‌های مجاز خود کاربر':'نام‌های مجاز (هر نام در یک خط)','textarea','',(user?.names??[]).join('\n'));
+ names.placeholder='هر نام در یک خط';names.maxLength=8100;
+ const parties=localLogin?field('نام‌های مجاز طرف معامله','textarea','',(user?.partyNames??[]).join('\n')):null;
+ if(parties){parties.placeholder='هر نام در یک خط';parties.maxLength=8100;}
  const switchLabel=create('label','','admin-enabled');const enabled=create('input');enabled.type='checkbox';enabled.checked=user?.enabled??true;switchLabel.append(enabled,create('span','حساب فعال باشد'));form.append(switchLabel);
  const error=create('p','','error');error.setAttribute('role','alert');form.append(error);
  const save=btn('ذخیره کاربر','primary',async()=>{
-  const list=[...new Set(names.value.split(/[\n،,]/).map(x=>x.trim().normalize('NFC')).filter(Boolean))];
+  const normalizeList=field=>[...new Set(field.value.split(/[\n،,]/).map(x=>x.trim().normalize('NFC')).filter(Boolean))];
+  const list=normalizeList(names),partyNames=parties?normalizeList(parties):[];
   const value=localLogin?phoneNumber(identifier.value):identifier.value.trim();
-  if(!label.value.trim()||!value||!identifier.validity.valid||list.some(x=>x.length>80)||list.length>100){
+  if(!label.value.trim()||!value||!identifier.validity.valid||[list,partyNames].some(names=>names.length>100||names.some(x=>x.length>80))){
    error.textContent=localLogin?'نام، شماره موبایل و نام‌های مجاز را بررسی کنید.':'نام، ایمیل و نام‌های مجاز را بررسی کنید.';
    return;
   }
@@ -153,6 +159,7 @@ function adminForm(adapter,user=null) {
    return;
   }
   const details={label:label.value.trim(),[accountField]:value,names:list,enabled:enabled.checked};
+  if(localLogin)details.partyNames=partyNames;
   if(localLogin&&user)details.id=user.id;
   if(localLogin&&password.value)details.password=password.value;
   save.disabled=true;
@@ -163,28 +170,52 @@ function adminForm(adapter,user=null) {
 }
 function drawAdmin(adapter) {
  const list=$('admin-list');const rawQuery=$('admin-search').value.trim().toLowerCase();const query=localLogin?(phoneNumber(rawQuery)||latinDigits(rawQuery)):rawQuery;list.replaceChildren();
- const found=adminUsers.filter(u=>(u.label+' '+accountValue(u)+' '+u.names.join(' ')).toLowerCase().includes(query));
+ const found=adminUsers.filter(u=>[u.label,accountValue(u),...u.names,...(u.partyNames??[])].join(' ').toLowerCase().includes(query));
  if(!found.length){list.append(create('p',query?'کاربری پیدا نشد.':'هنوز کاربری تعریف نشده است.','empty'));return;}
  for(const user of found) {
   const card=create('article','','record admin-user'),head=create('div','','admin-user-head');
-  head.append(create('strong',user.label),create('span',user.enabled?'فعال':'غیرفعال','badge '+(user.enabled?'confirmed':'cancelled')));
+  const archived=!!user.archivedAt;
+  head.append(create('strong',user.label),create('span',archived?'بایگانی شده':user.enabled?'فعال':'غیرفعال','badge '+(user.enabled&&!archived?'confirmed':'cancelled')));
   const identifier=create('bdi',accountValue(user),'admin-user-email');
-  const status=create('p',user.registered?'حساب متصل شده':'هنوز وارد نشده','muted');
+  const activity=localLogin?(user.online?'آنلاین':user.lastSeenAt?'آخرین فعالیت: '+new Date(user.lastSeenAt).toLocaleString('fa-IR'):'بدون فعالیت ثبت‌شده'):(user.registered?'حساب متصل شده':'هنوز وارد نشده');
+  const status=create('p',activity,user.online?'badge confirmed':'muted');
   const names=create('div','','admin-user-names');
-  names.append(...(user.names.length?user.names.map(n=>create('span',n,'badge')):[create('span','بدون نام مجاز','badge neutral')]));
+  if(localLogin){
+   names.append(create('p','نام خود کاربر: '+(user.names.join('، ')||'تعیین نشده')));
+   names.append(create('p','نام طرف معامله: '+(user.partyNames.join('، ')||'تعیین نشده')));
+  }else names.append(...(user.names.length?user.names.map(n=>create('span',n,'badge')):[create('span','بدون نام مجاز','badge neutral')]));
   const actions=create('div','','actions');
-  actions.append(btn('ویرایش','outline',()=>adminForm(adapter,user)),btn('خروجی سوابق','text',async()=>{
+  if(!archived)actions.append(btn('ویرایش','outline',()=>adminForm(adapter,user)));
+  if(localLogin)actions.append(btn(archived?'بازیابی':'حذف کاربر','outline',async event=>{
+   if(!confirm(archived?'دسترسی این حساب بازیابی شود؟':'کاربر بایگانی شود و دسترسی او قطع شود؟ سوابق برای بازیابی حفظ می‌شوند.'))return;
+   const control=event.currentTarget;
+   control.disabled=true;
+   try{
+    await api(archived?'/api/admin/users/restore':'/api/admin/users',{method:archived?'POST':'DELETE',body:JSON.stringify({id:user.id})});
+    await renderAdmin(adapter);
+   }catch(error){alert(error.message);}
+   finally{control.disabled=false;}
+  }));
+  actions.append(btn('خروجی سوابق','text',async()=>{
    try{const result=await api('/api/admin/export?'+accountField+'='+encodeURIComponent(accountValue(user)));download(result,'goldpayamak-user-export.json');}
    catch(e){alert(e.message);}
   }));
   card.append(head,identifier,status,names,actions);list.append(card);
  }
 }
-async function renderAdmin(adapter) {
+async function renderAdmin(adapter,quiet=false) {
  if(adapter.user.role!=='superadmin')return;
- $('admin-list').replaceChildren(create('p','در حال دریافت کاربران…','muted'));
- try {const result=await api('/api/admin/users');adminUsers=result.users;drawAdmin(adapter);}
- catch(e){$('admin-list').replaceChildren(create('p',e.message,'error'));}
+ const request=++adminRequest;
+ if(!quiet&&!adminUsers.length)$('admin-list').replaceChildren(create('p','در حال دریافت کاربران…','muted'));
+ try {
+  const result=await api('/api/admin/users');
+  if(request!==adminRequest)return;
+  if(!quiet||JSON.stringify(adminUsers)!==JSON.stringify(result.users)){adminUsers=result.users;drawAdmin(adapter);}
+ }catch(e){
+  if(request!==adminRequest)return;
+  if(localLogin&&[401,403].includes(e.status))showLogin(e.message,e.status);
+  else if(!quiet)$('admin-list').replaceChildren(create('p',e.message,'error'));
+ }
 }
 function installAdmin(adapter) {
  $('admin-nav').hidden=adapter.user.role!=='superadmin';
@@ -192,6 +223,7 @@ function installAdmin(adapter) {
  $('admin-add').onclick=()=>adminForm(adapter);
  $('admin-search').oninput=()=>drawAdmin(adapter);
  $('admin-export-users').onclick=async()=>{try{download(await api('/api/admin/users'),'goldpayamak-accounts-export.json')}catch(e){alert(e.message)}};
+ if(localLogin)return;
  $('admin-export-self').onclick=async()=>{try{download(await api('/api/admin/export?'+accountField+'='+encodeURIComponent(accountValue(adapter.user))),'goldpayamak-admin-export.json')}catch(e){alert(e.message)}};
  // Never upload local history automatically. Offer an explicit owner-only migration.
  const local={entries:loadEntries(read(keys.entries,[])),contacts:read(keys.contacts,[]),preferences:read(keys.preferences,null)};
@@ -209,9 +241,72 @@ function installAdmin(adapter) {
   if(await adapter.whenIdle())location.reload();else button.disabled=false;
  };
 }
+async function logoutLocal(){
+ if(globalThis.gpAccount?.pending())return;
+ try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.replace('/login');}
+ catch(error){alert(error.message);}
+}
+
+function backupDialog(){
+ const dialog=$('dialog'),label=create('label','رمز عبور سوپرادمین'),password=create('input');
+ password.type='password';password.autocomplete='current-password';password.required=true;
+ label.append(password);
+ const error=create('p','','error');error.setAttribute('role','alert');
+ const form=create('form','','admin-form');
+ form.append(label,error);
+ const save=create('button','دریافت بکاپ','button primary');
+ save.type='submit';form.append(save);
+ form.onsubmit=async event=>{
+  event.preventDefault();save.disabled=true;error.textContent='';
+  try{
+   const response=await fetch('/api/admin/backup',{method:'POST',credentials:'same-origin',cache:'no-store',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({password:password.value})});
+   if(!response.ok)throw new Error((await response.json()).error);
+   const url=URL.createObjectURL(await response.blob()),link=create('a');
+   link.href=url;link.download='goldpayamak-'+new Date().toISOString().slice(0,10)+'.sqlite';
+   link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dialog.close();
+  }catch(failure){error.textContent=failure.message;}
+  finally{password.value='';save.disabled=false;}
+ };
+ $('dialog-title').textContent='بکاپ کامل اپ';
+ $('dialog-body').replaceChildren(form);
+ $('dialog-actions').replaceChildren(btn('انصراف','text',()=>dialog.close()));
+ dialog.showModal();
+}
+
+function openLocalAdmin(user){
+ const adapter={user};
+ for(const page of $('main').children)page.hidden=page.id!=='admin';
+ $('nav').hidden=true;$('support').hidden=true;
+ $('page-title').textContent='مدیریت کاربران';
+ $('admin-export-self').hidden=true;
+ $('admin-backup').hidden=false;$('admin-backup').onclick=backupDialog;
+ $('admin-logout').hidden=false;$('admin-logout').onclick=logoutLocal;
+ installAdmin(adapter);
+ $('login').hidden=true;$('shell').hidden=false;
+ void renderAdmin(adapter);
+ setInterval(()=>{
+  if(document.visibilityState==='visible'&&!$('shell').hidden&&!$('dialog').open)void renderAdmin(adapter,true);
+ },20000);
+}
+
+function startPresence(){
+ let pending=false;
+ const mark=async()=>{
+  if(pending||document.visibilityState!=='visible'||$('shell').hidden)return;
+  pending=true;
+  try{await api('/api/presence',{method:'POST',body:'{}'});}
+  catch(error){if(error.status===401)showLogin(error.message,401);}
+  finally{pending=false;}
+ };
+ void mark();
+ setInterval(mark,30000);
+ document.addEventListener('visibilitychange',mark);
+}
 async function boot() {
  try {
   const session=await api('/api/session');
+  if(localLogin&&session.user?.role==='superadmin'){openLocalAdmin(session.user);return;}
   if(!session.user || !session.data || !session.revisions) throw new Error("اطلاعات ورود دریافت نشد.");
   const adapter=accountAdapter(session);
   globalThis.gpAccount=adapter;
@@ -219,8 +314,9 @@ async function boot() {
   $('account-email').textContent=accountValue(session.user);
   $('account-names').textContent=session.user.role==='superadmin'?'سوپرادمین · دسترسی کامل به مدیریت':session.user.names.length?'نام‌های مجاز: '+session.user.names.join('، '):'هنوز نام مجازی تعیین نشده است.';
   installAdmin(adapter);
-  await import('./app.mjs?v=20261229-about-support');
+  await import('./app.mjs?v=20261230-account-management');
   $('login').hidden=true;$('shell').hidden=false;
+  if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
 }
 $('login-retry').onclick=()=>location.reload();
@@ -237,11 +333,6 @@ if(localLogin){
   }catch(error){$('login-message').textContent=error.message;}
   finally{button.disabled=false;$('local-password').value='';}
  });
- for(const id of ['logout','switch-account'])$(id).addEventListener('click',async event=>{
-  event.preventDefault();
-  if(globalThis.gpAccount?.pending())return;
-  try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.replace('/login');}
-  catch(error){alert(error.message);}
- });
+ for(const id of ['logout','switch-account'])$(id).addEventListener('click',event=>{event.preventDefault();void logoutLocal();});
 }
 await boot();

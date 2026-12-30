@@ -74,7 +74,17 @@ function validateEntries(next,old,actor,legacy=false) {
    if(i&&list[i-1].messages.some(m=>['queued','sending'].includes(m.status)))return false;
    if(v.kind!==(i? (v.kind==='cancel'?'cancel':'correction'):'original') || (i&&list[i-1].kind==='cancel')) return false;
    if(!requestOk(v.request,entry.mode)) return false;
-   if(actor.role!=='superadmin'&&!actor.names.includes(v.request.sender.trim().normalize('NFC'))) return false;
+   const localRules=Array.isArray(actor.partyNames);
+   if(localRules&&v.kind==='cancel'){
+    const previousRequest=list[i-1].request;
+    if(!eq(v.request,{...previousRequest,note:v.request.note}))return false;
+   }else{
+    if(actor.role!=='superadmin'&&!actor.names.includes(v.request.sender.trim().normalize('NFC')))return false;
+    if(localRules){
+     const parties=entry.mode==='gold'?[v.request.name]:v.request.parties.map(p=>p.name);
+     if(parties.some(name=>!actor.partyNames.includes(name.trim().normalize('NFC'))))return false;
+    }
+   }
    try {
     const generated=prepare(v.request,v.kind,i?list[i-1].request:null);
     if(generated.length!==v.messages.length||generated.some((m,j)=>m.name!==v.messages[j].name||m.phone!==v.messages[j].phone||m.body!==v.messages[j].body)) return false;
@@ -94,7 +104,7 @@ async function saveBucket(env,actor,body) {
  if((prior?.revision??0)!==revision) return fail(409,'اطلاعات در دستگاه دیگری تغییر کرده است. صفحه را تازه کنید.');
  const old=prior?JSON.parse(prior.value_json):defaults[bucket];
  const valid=bucket==='entries'?validateEntries(value,old,actor,legacy===true&&old.length===0):bucket==='contacts'?validateContacts(value):validatePreferences(value);
- if(!valid) return fail(400,'اطلاعات یا نام فرستنده مجاز نیست.');
+ if(!valid) return fail(400,'اطلاعات یا نام یکی از طرف‌های درخواست مجاز نیست.');
  const result=prior
   ? await env.DB.prepare('UPDATE gp_data SET value_json=?,revision=revision+1 WHERE user_id=? AND bucket=? AND revision=?').bind(encoded,actor.id,bucket,revision).run()
   : await env.DB.prepare('INSERT OR IGNORE INTO gp_data(user_id,bucket,value_json,revision) VALUES(?,?,?,1)').bind(actor.id,bucket,encoded).run();

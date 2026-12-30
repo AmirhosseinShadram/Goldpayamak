@@ -3,6 +3,7 @@ import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUr
 import { keys, read, loadEntries, dayKey, dateLabel, dateRange, normalizeDate, filterReport, searchText, lastVersion, statusLabel } from "./store.mjs?v=20261229-unified";
 
 const account = globalThis.gpAccount;
+const allowedParties = account?.user.partyNames;
 const get = (id) => document.getElementById(id);
 const value = (id) => get(id).value;
 const form = get("request");
@@ -154,9 +155,19 @@ function displayPhone(phone, className = "") {
 function partyRow(title, party = {}) {
   const row = get("party-template").content.firstElementChild.cloneNode(true);
   row.querySelector(".party-label").textContent = title;
-  const name = row.querySelector(".party-name");
+  let name = row.querySelector(".party-name");
+  if (allowedParties) {
+    const select = document.createElement("select");
+    select.className = name.className;
+    select.setAttribute("aria-label", "نام طرف معامله");
+    select.required = true;
+    select.add(new Option("انتخاب از نام‌های مجاز", ""));
+    for (const option of allowedParties) select.add(new Option(option, option));
+    name.replaceWith(select);
+    name = select;
+  }
   const phone = row.querySelector(".party-phone");
-  name.value = party.name ?? "";
+  name.value = allowedParties ? approvedParty(party.name) : party.name ?? "";
   phone.value = latinDigits(party.phone ?? "");
   row.querySelector(".remove").hidden = true;
   row.querySelector(".remove").addEventListener("click", () => {
@@ -164,7 +175,8 @@ function partyRow(title, party = {}) {
     labelParties();
   });
   const put = (selected) => {
-    name.value = selected.name;
+    const selectedName = allowedParties ? approvedParty(selected.name) : selected.name;
+    if (!allowedParties || selectedName) name.value = selectedName;
     phone.value = latinDigits(selected.phone);
   };
   row.querySelector(".app-contacts").addEventListener("click", () => chooseContact(put));
@@ -185,6 +197,11 @@ function partyRow(title, party = {}) {
     }
   });
   return row;
+}
+
+function approvedParty(name) {
+  const normalized = (name ?? "").trim().normalize("NFC");
+  return allowedParties.includes(normalized) ? normalized : "";
 }
 
 function labelParties() {
@@ -212,6 +229,7 @@ function updateAmounts() {
 
 function startForm(mode, parent = null) {
   if (account && account.user.role !== "superadmin" && !account.user.names.length) { notify("مدیر هنوز نام مجازی برای حساب شما تعیین نکرده است."); return; }
+  if (allowedParties && !allowedParties.length) { notify("مدیر هنوز نام طرف معامله را برای حساب شما تعیین نکرده است."); return; }
   const base = parent && lastVersion(parent).request;
   active = { mode, kind: parent ? "correction" : "original", unit: base?.unit ?? "toman", side: base?.side ?? "sell", parent: parent?.id ?? null };
   form.reset();
@@ -239,7 +257,7 @@ function startForm(mode, parent = null) {
     labelParties();
   } else {
     form.insertBefore(senderCard, get("transfer-fields"));
-    goldRow.querySelector(".party-name").value = base?.name ?? "";
+    goldRow.querySelector(".party-name").value = allowedParties ? approvedParty(base?.name) : base?.name ?? "";
     goldRow.querySelector(".party-phone").value = latinDigits(base?.phone ?? "");
     get("gold-amount").value = localDigits(base?.amount ?? "");
     get("gold-rate").value = localDigits(base?.rate ?? "");
@@ -260,7 +278,13 @@ function formRequest() {
 }
 
 function preview(request, kind, parent = null) {
-  if (account && account.user.role !== "superadmin" && !account.user.names.includes(request.sender.trim().normalize("NFC"))) throw new Error("نام فرستنده برای حساب شما مجاز نیست.");
+  if (!allowedParties || kind !== "cancel") {
+    if (account && account.user.role !== "superadmin" && !account.user.names.includes(request.sender.trim().normalize("NFC"))) throw new Error("نام فرستنده برای حساب شما مجاز نیست.");
+    if (allowedParties) {
+      const names = request.mode === "gold" ? [request.name] : request.parties.map(({ name }) => name);
+      if (names.some(name => !approvedParty(name))) throw new Error("نام طرف معامله را از فهرست مجاز انتخاب کنید.");
+    }
+  }
   const previous = parent && lastVersion(entries.find(({ id }) => id === parent)).request;
   const messages = prepare(request, kind, previous);
   draft = { id: crypto.randomUUID(), mode: request.mode, kind, parent, request, messages, saved: false,
