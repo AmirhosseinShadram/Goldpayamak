@@ -150,7 +150,7 @@ export async function configureOwner(db,phone,password){
 export async function saveMember(db,{id,phone,label,names,enabled,password}){
  const hash=password?await passwordHash(password):null;
  return transaction(db,()=>{
-  const previous=id?db.prepare("SELECT * FROM gp_identities WHERE user_id=? AND role='user' AND archived_at IS NULL").get(id):null;
+  const previous=id?db.prepare("SELECT * FROM gp_identities WHERE user_id=? AND role='user'").get(id):null;
   if(id&&!previous)return 404;
   const numberOwner=db.prepare('SELECT user_id FROM gp_identities WHERE phone=?').get(phone);
   if(numberOwner&&numberOwner.user_id!==previous?.user_id)return 409;
@@ -158,21 +158,11 @@ export async function saveMember(db,{id,phone,label,names,enabled,password}){
    db.prepare("INSERT INTO gp_identities(user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered) VALUES(?,?,'user',?,?,?,?,?,0)")
     .run(randomUUID(),phone,label,JSON.stringify(names),Number(enabled),Date.now(),hash);
   }else{
-   db.prepare('UPDATE gp_identities SET phone=?,label=?,names_json=?,enabled=?,password_hash=? WHERE user_id=?')
+   db.prepare('UPDATE gp_identities SET phone=?,label=?,names_json=?,enabled=?,password_hash=?,archived_at=NULL WHERE user_id=?')
     .run(phone,label,JSON.stringify(names),Number(enabled),hash??previous.password_hash,id);
    if(hash||!enabled||phone!==previous.phone)db.prepare('DELETE FROM gp_sessions WHERE user_id=?').run(id);
   }
   return 200;
- });
-}
-
-export function archiveMember(db,id,archived){
- return transaction(db,()=>{
-  const changed=db.prepare(`UPDATE gp_identities SET archived_at=?
-   WHERE user_id=? AND role='user' AND (archived_at IS NULL)=?`)
-   .run(archived?Date.now():null,id,Number(archived)).changes;
-  if(changed&&archived)db.prepare('DELETE FROM gp_sessions WHERE user_id=?').run(id);
-  return !!changed;
  });
 }
 
