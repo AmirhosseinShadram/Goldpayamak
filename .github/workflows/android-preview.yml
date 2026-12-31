@@ -1,0 +1,48 @@
+name: Android Preview
+on:
+  push:
+    branches: [main, 'ccr-**']
+    paths:
+      - 'unified/android/**'
+      - '.github/workflows/android-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build and verify test APK
+        env:
+          GP_KEYSTORE_B64: ${{ secrets.GP_ANDROID_KEYSTORE_B64 }}
+          GP_KEY_ALIAS: ${{ secrets.GP_ANDROID_KEY_ALIAS }}
+          GP_STORE_PASSWORD: ${{ secrets.GP_ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$GP_KEYSTORE_B64" ]; then
+            umask 077
+            export GP_KEYSTORE="$RUNNER_TEMP/goldpayamak-signing.jks"
+            printf '%s' "$GP_KEYSTORE_B64" | base64 -d > "$GP_KEYSTORE"
+            trap 'rm -f "$GP_KEYSTORE"' EXIT
+          else
+            echo 'Using a newly generated preview key; APK may require a fresh install.'
+          fi
+          bash unified/android/build.sh
+          cd unified/android/build
+          sha256sum Goldpayamak-Unified-2.0.0-preview.2.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Goldpayamak-Android-preview.2
+          path: |
+            unified/android/build/Goldpayamak-Unified-2.0.0-preview.2.apk
+            unified/android/build/SHA256SUMS
+          if-no-files-found: error

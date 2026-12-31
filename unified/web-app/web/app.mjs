@@ -542,6 +542,41 @@ function saveNativeText(count){
  save.removeAttribute("aria-disabled");save.removeAttribute("aria-label");
  get("preview-progress-text").textContent="پیامک‌ها پس از تأیید شما از سیم‌کارت ارسال می‌شوند.";
 }
+function showSmsPermissionGuide() {
+  const intro = el("p", "اندروید اجازهٔ ارسال مستقیم پیامک را نداده است. در صورت اعتماد به همین نسخهٔ نصب‌شده، این مجوز را فقط برای گلدپیامک فعال کنید. هیچ پیامکی در این تلاش ارسال نشده است.", "sms-guide-intro");
+  const steps = [
+    ["۱. وارد تنظیمات برنامه شوید.", "در تنظیمات گوشی، برنامه‌ها (Apps) ← گلدپیامک یکپارچه را انتخاب کنید.", []],
+    ["۲. اجازهٔ تنظیمات محدودشده", "اگر سه‌نقطه و گزینهٔ Allow restricted settings را می‌بینید، فقط برای همین برنامه آن را فعال کنید. اگر این گزینه وجود ندارد، به مرحلهٔ بعد بروید.", [["sms_guide_app_info.jpg", "منوی سه‌نقطه در اطلاعات برنامه"], ["sms_guide_menu.jpg", "گزینهٔ Allow restricted settings"]]],
+    ["۳. مجوزها (Permissions)", "روی مجوزها بزنید و SMS را انتخاب کنید.", [["sms_guide_restricted.jpg", "محل گزینهٔ Permissions"], ["sms_guide_permissions.jpg", "گزینهٔ SMS در فهرست مجوزها"]]],
+    ["۴. مجوز ارسال پیامک", "گزینهٔ Allow را انتخاب کنید. سپس به گلدپیامک برگردید و دوباره روی ارسال بزنید.", [["sms_guide_allowed.jpg", "مجوز پیامک در حالت Allow"]]],
+  ];
+  const cards = steps.map(([title,description,images]) => {
+    const card = el("section", "", "sms-guide-step");
+    card.append(el("h3",title), el("p",description));
+    if(images.length) {
+      const gallery = el("details", "", "sms-guide-images");
+      gallery.append(el("summary", "نمایش تصاویر راهنما"));
+      for(const [file,caption] of images) {
+        const figure = el("figure");
+        const img = el("img");
+        img.src = "./assets/" + file;
+        img.alt = caption; img.loading = "lazy";
+        figure.append(img, el("figcaption",caption)); gallery.append(figure);
+      }
+      card.append(gallery);
+    }
+    return card;
+  });
+  const settings = button("باز کردن تنظیمات برنامه", "primary", async () => {
+    try { await native.call("openSmsSettings"); }
+    catch { notify("تنظیمات گوشی ← برنامه‌ها ← گلدپیامک را باز کنید."); }
+  });
+  settings.hidden = true;
+  openDialog("راهنمای فعال کردن پیامک", [intro, ...cards], [settings, closeButton("بستن")], "sms-permission-guide");
+  // The initial preview APK lacks this command; its manual instructions still work.
+  native.call("smsPermissionInfo").then(info => { if(info?.canOpenSettings) settings.hidden = false; }).catch(() => {});
+}
+
 async function sendNative(entryId,versionId,indices){
  if(nativeSending||!native.available||!account||account.pending())return notify("ابتدا منتظر ذخیره اطلاعات بمانید.");
  nativeSending=true;
@@ -556,7 +591,10 @@ async function sendNative(entryId,versionId,indices){
    // The claim remains unknown if the device did not acknowledge. Never auto-resend.
    notify("وضعیت صف نامشخص است. قبل از تلاش مجدد، وضعیت پیامک را بررسی کنید. "+error.message);
   }
- }catch(error){notify(error.message);}
+ }catch(error){
+  if(error.message==="اجازه ارسال پیامک داده نشد.")showSmsPermissionGuide();
+  else notify(error.message);
+ }
  finally{nativeSending=false;if(route.page==="preview")renderPreview();if(route.page==="detail")renderDetail();}
 }
 window.addEventListener("gp-native-ready",()=>{

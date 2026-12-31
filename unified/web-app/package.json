@@ -5,6 +5,6 @@
   "scripts": {
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs",
-    "test": "npm run build && npm run validate && node tests/dom-contract.mjs && node tests/transfer-sms.mjs && node tests/report-pagination.mjs && node tests/accounts.mjs && node tests/about-support.mjs"
+    "test": "npm run build && npm run validate && node tests/dom-contract.mjs && node tests/transfer-sms.mjs && node tests/report-pagination.mjs && node tests/sms-permission-guide.mjs && node tests/accounts.mjs && node tests/about-support.mjs"
   }
 }

@@ -722,3 +722,19 @@ body:has(#shell:not([hidden]) #order:not([hidden])) { background: radial-gradien
 
 
 @media (max-width: 680px), (max-width: 1000px) and (pointer: coarse) { #order.app-order { padding-top: 12px; } }
+
+/* SMS permission help: shared web UI, available to the original Android preview too. */
+dialog.sms-permission-guide { width: min(520px, calc(100% - 28px)); max-height: 90dvh; padding: 18px; overflow: hidden; }
+dialog.sms-permission-guide[open] { display: flex; flex-direction: column; }
+dialog.sms-permission-guide h2 { margin: 0 0 12px; font-size: 1.2rem; }
+.sms-permission-guide #dialog-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 10px; padding: 2px; }
+.sms-guide-intro { line-height: 1.7; }
+.sms-guide-step { border: 1px solid var(--soft-edge); border-radius: 14px; padding: 12px; background: var(--surface); }
+.sms-guide-step h3 { font-size: .95rem; margin: 0 0 6px; color: var(--gold); }
+.sms-guide-step p { font-size: .86rem; line-height: 1.65; margin: 0; }
+.sms-guide-images summary { color: var(--gold); margin-top: 8px; cursor: pointer; }
+.sms-guide-images figure { margin: 12px 0 0; text-align: center; }
+.sms-guide-images img { display: block; width: min(100%, 320px); height: auto; margin: auto; border-radius: 8px; }
+.sms-guide-images figcaption { font-size: .78rem; color: var(--muted); margin-top: 5px; }
+.sms-permission-guide #dialog-actions { flex-shrink: 0; border-top: 1px solid var(--soft-edge); padding-top: 10px; margin-top: 12px; }
+.sms-permission-guide #dialog-actions .primary { flex: 1; min-height: 44px; }

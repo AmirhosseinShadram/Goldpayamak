@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.*;
 import android.provider.ContactsContract;
+import android.provider.Settings;
 import android.print.PrintManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
@@ -86,6 +87,13 @@ public final class MainActivity extends Activity {
                     }else chooseSim(id,count);
                     break;
                 }
+                case "smsPermissionInfo":
+                    reply(id,new JSONObject().put("canOpenSettings",true)
+                        .put("granted",checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED),null);break;
+                case "openSmsSettings":
+                    // Open settings for this package only; Android/user still governs its permissions.
+                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",getPackageName(),null)));
+                    reply(id,true,null);break;
                 case "enqueue":{
                     String token=p.getString("plan");JSONArray jobs=p.getJSONArray("jobs");String user=p.getString("user");
                     if(plannedToken==null||!plannedToken.equals(token)||SystemClock.elapsedRealtime()>plannedUntil||jobs.length()!=plannedCount||user.isEmpty()||user.length()>256)throw new IllegalArgumentException();

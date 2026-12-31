@@ -15,7 +15,7 @@ const logo=readFileSync(new URL('../web/assets/pishgam-sepid.webp',import.meta.u
 const sha=createHash('sha1').update('blob '+logo.length+'\0').update(logo).digest('hex');
 assert.equal(sha,'cc2b226d1c9c95aaf72727c35bcf277e773993a8','source logo bytes');
 const {default:worker}=await import('../dist/server/index.js');
-for(const [f,mime] of [['pishgam-sepid.webp','image/webp'],['Shabnam.woff2','font/woff2'],['Shabnam-Bold.woff2','font/woff2']]){
+for(const [f,mime] of [['pishgam-sepid.webp','image/webp'],['Shabnam.woff2','font/woff2'],['Shabnam-Bold.woff2','font/woff2'],['sms_guide_menu.jpg','image/jpeg'],['sms_guide_allowed.jpg','image/jpeg']]){
  const r=await worker.fetch(new Request('https://example.test/assets/'+f),{});
  assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),mime);
 }

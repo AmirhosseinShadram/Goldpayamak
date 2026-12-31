@@ -213,6 +213,11 @@ try{
  assert.doesNotMatch(page,/type="email"/);
  assert.doesNotMatch(page,/id="preview-next"/);
  assert.match(page,/rel="apple-touch-icon" sizes="180x180"/);
+ for(const image of ['sms_guide_app_info.jpg','sms_guide_menu.jpg','sms_guide_restricted.jpg','sms_guide_permissions.jpg','sms_guide_allowed.jpg']){
+  const response=await fetch(origin+'/assets/'+image);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('content-type'),'image/jpeg');
+ }
  const manifestResponse=await fetch(origin+'/manifest.webmanifest');
  assert.match(manifestResponse.headers.get('content-type'),/^application\/manifest\+json/);
  const manifest=await manifestResponse.json();
