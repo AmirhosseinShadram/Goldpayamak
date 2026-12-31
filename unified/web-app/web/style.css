@@ -53,6 +53,8 @@ h2 { font-size: 1rem; font-weight: 400; }
 .icon-tool { --icon: url(./assets/tool.svg); }
 .icon-button { border: 0; color: var(--ink); background: transparent; padding: 6px; min-width: 42px; min-height: 42px; display: grid; place-items: center; margin-inline: -7px; }
 .support { color: var(--muted); }
+.header-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 4px; margin-inline: 8px -8px; }
+.header-actions .icon-button { min-width: 44px; min-height: 44px; margin-inline: 0; }
 main { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 .shell:has(.nav:not([hidden])) main { padding-bottom: calc(var(--nav) + 10px + env(safe-area-inset-bottom)); }
 .page { padding: 16px; }

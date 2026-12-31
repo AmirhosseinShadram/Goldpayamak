@@ -87,6 +87,12 @@ function applyPreferences() {
   root.dataset.size = preferences.size;
   document.querySelector('meta[name="theme-color"]').content = preferences.dark ? "#21201a" : "#f7f6f1";
   get("night").checked = preferences.dark;
+  const themeLabel = preferences.dark ? "فعال کردن حالت روز" : "فعال کردن حالت شب";
+  const themeToggle = get("theme-toggle");
+  themeToggle.setAttribute("aria-label", themeLabel);
+  themeToggle.title = themeLabel;
+  get("theme-moon").toggleAttribute("hidden", preferences.dark);
+  get("theme-sun").toggleAttribute("hidden", !preferences.dark);
   setPressed("[data-size]", "size", preferences.size);
 }
 
@@ -1155,6 +1161,7 @@ document.querySelectorAll("[data-new]").forEach((node) => node.addEventListener(
 get("list-new").addEventListener("click", () => startForm(route.page));
 get("list-search").addEventListener("input", () => renderList(route.page));
 get("support").addEventListener("click", () => go("order"));
+get("theme-toggle").addEventListener("click", () => savePreferences({ ...preferences, dark: !preferences.dark }));
 get("order-back").addEventListener("click", () => {
   if (route.depth) history.back();
   else go(route.back || "more");

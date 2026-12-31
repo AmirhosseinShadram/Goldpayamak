@@ -612,7 +612,7 @@ function openLocalAdmin(user){
  const adapter={user};
  for(const page of $('main').children)page.hidden=page.id!=='admin';
  $('admin').classList.add('vps-panel');
- $('nav').hidden=true;$('support').hidden=true;
+ $('nav').hidden=true;$('header-actions').hidden=true;
  $('page-title').textContent='مدیریت کاربران';
  const controls=$('admin-export-self').parentNode;
  $('admin-backup').hidden=false;
@@ -663,7 +663,7 @@ async function boot() {
   $('account-label').textContent=session.user.label;
   $('account-email').textContent=accountValue(session.user);
   installAdmin(adapter);
-  await import('./app.mjs?v=20261230-report-search');
+  await import('./app.mjs?v=20261230-header-theme');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
