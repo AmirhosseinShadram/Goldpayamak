@@ -26,6 +26,8 @@ let preferences = { dark: false, size: "normal", names: [], ...(account ? accoun
 if (!Array.isArray(preferences.names)) preferences.names = [];
 let active = { mode: "transfer", kind: "original", unit: "toman", side: "sell", parent: null };
 let draft = null;
+let previewExit = null;
+const retiredPreviewFlows = new Map();
 let reportMode = "transfer";
 let period = "month";
 let toastTimer;
@@ -116,11 +118,74 @@ function setPressed(selector, key, selected) {
 }
 
 function go(page, extra = {}) {
+  if (previewExit) return;
   if (route.page === page && !Object.keys(extra).length) return;
   route = { page, back: route.page, depth: (route.depth ?? 0) + 1, ...extra };
   history.pushState({ gp: route }, "", "#" + page);
   render();
   window.scrollTo(0, 0);
+}
+
+// A saved preview is a completed navigation flow, not another back-stack page.
+// Rewind to its origin, then create the list -> detail path. Pushing the
+// destination after the rewind also discards the old form/preview forward entries.
+function leaveSavedPreview(destination = "detail") {
+  if (!draft?.saved || previewExit) return;
+  const origin = draft.origin ?? route;
+  let depth = origin.depth ?? 0;
+  if (origin.page === "detail" && origin.back === draft.mode && depth > 0) depth--;
+  const exit = { mode: draft.mode, id: draft.parent || draft.id, destination, depth, flowId: draft.flowId };
+  const distance = (route.depth ?? 0) - depth;
+  if (distance > 0) {
+    previewExit = exit;
+    history.go(-distance);
+  } else finishPreviewExit(exit);
+}
+
+function finishPreviewExit(exit) {
+  previewExit = null;
+  if (exit.flowId) retiredPreviewFlows.set(exit.flowId, exit.mode);
+  draft = null;
+  // A correction or cancellation opened directly from details may not have
+  // its list underneath. Replace that anchor instead of leaving a duplicate detail.
+  if (route.page === "detail") {
+    route = { page: exit.mode, back: route.back, depth: route.depth ?? 0 };
+    history.replaceState({ gp: route }, "", "#" + route.page);
+  }
+  if (route.page !== exit.mode) go(exit.mode);
+  else { render(); window.scrollTo(0, 0); }
+  if (exit.destination === "detail") go("detail", { id: exit.id });
+}
+
+function handleRoutePop(event) {
+  const previous = route;
+  const next = event.state?.gp;
+  route = next && (next.page !== "preview" || draft) ? next : { page: "home", back: "" };
+  if (previewExit) {
+    const exit = previewExit;
+    finishPreviewExit(exit);
+    return;
+  }
+  // If the user navigates forward after backing directly out of a saved
+  // preview, never revive an editable form for the retired registration.
+  if (next?.flowId && retiredPreviewFlows.has(next.flowId)) {
+    route = { page: retiredPreviewFlows.get(next.flowId), back: next.back, depth: next.depth ?? 0 };
+    history.replaceState({ gp: route }, "", "#" + route.page);
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
+  // System/browser back directly from a saved preview: do not reopen its
+  // editable form. Pending recipients remain accessible from request details.
+  if (previous.page === "preview" && draft?.saved &&
+      (route.depth ?? 0) < (previous.depth ?? 0)) {
+    syncPreviewMessages();
+    const remaining = previewRecipients().some(i => !draft.messages[i].status);
+    leaveSavedPreview(remaining ? "detail" : "list");
+    return;
+  }
+  render();
+  window.scrollTo(0, route.page === "form" ? formScroll : 0);
 }
 
 function render() {
@@ -303,7 +368,7 @@ function updateAmounts() {
 function startForm(mode, parent = null) {
   if (account && account.user.role !== "superadmin" && !account.user.names.length) { notify("مدیر هنوز نام مجازی برای حساب شما تعیین نکرده است."); return; }
   const base = parent && lastVersion(parent).request;
-  active = { mode, kind: parent ? "correction" : "original", unit: base?.unit ?? "toman", side: base?.side ?? "sell", parent: parent?.id ?? null };
+  active = { mode, kind: parent ? "correction" : "original", unit: base?.unit ?? "toman", side: base?.side ?? "sell", parent: parent?.id ?? null, origin: { ...route }, flowId: crypto.randomUUID() };
   form.reset();
   form.querySelectorAll("input[aria-invalid]").forEach(field => showRequestFieldError(field, ""));
   get("error").hidden = true;
@@ -336,7 +401,7 @@ function startForm(mode, parent = null) {
   senderCard.classList.toggle("in-party", mode === "transfer");
   setUnit(active.unit);
   setPressed("[data-side]", "side", active.side);
-  go("form");
+  go("form", { flowId: active.flowId });
 }
 
 function formRequest() {
@@ -355,8 +420,10 @@ function preview(request, kind, parent = null) {
   const previous = parent && lastVersion(entries.find(({ id }) => id === parent)).request;
   const messages = prepare(request, kind, previous);
   draft = { id: crypto.randomUUID(), mode: request.mode, kind, parent, request, messages, saved: false,
+    origin: route.page === "form" ? (active.origin ?? { ...route }) : { ...route },
+    flowId: route.page === "form" ? active.flowId : crypto.randomUUID(),
     selected: Math.max(0, messages.findIndex(({ phone }) => phone)), showAll: false };
-  go("preview");
+  go("preview", { flowId: draft.flowId });
 }
 
 function storeDraft() {
@@ -1165,15 +1232,11 @@ function printReport() {
 }
 
 get("back").addEventListener("click", () => {
+  if (previewExit) return;
   if (route.depth) history.back();
   else go(route.back || "home");
 });
-window.addEventListener("popstate", (event) => {
-  const next = event.state?.gp;
-  route = next && (next.page !== "preview" || draft) ? next : { page: "home", back: "" };
-  render();
-  window.scrollTo(0, route.page === "form" ? formScroll : 0);
-});
+window.addEventListener("popstate", handleRoutePop);
 history.replaceState({ gp: route }, "", "#" + route.page);
 
 document.querySelectorAll("[data-go]").forEach((node) => node.addEventListener("click", () => {
@@ -1248,7 +1311,7 @@ get("preview-all").addEventListener("click", () => {
   renderPreview();
 });
 function handlePreviewSend(event) {
-  if (!draft) { event.preventDefault(); return; }
+  if (!draft || previewExit) { event.preventDefault(); return; }
   if(native.available||native.expected){
     event.preventDefault();
     if(!native.available)return notify("در حال اتصال به امکانات اندروید…");
@@ -1256,8 +1319,12 @@ function handlePreviewSend(event) {
     if(account?.pending())return notify("ابتدا منتظر ذخیره اطلاعات بمانید.");
     const indices=previewRecipients().filter(i=>!draft.messages[i].status);
     if(!storeDraft())return;
-    const current=draft;
-    account.whenIdle().then(ok=>{if(!ok||draft!==current)return;if(!indices.length)go("detail",{id:current.parent||current.id});else sendNative(current.parent||current.id,current.id,indices);});
+    const current=draft, currentRoute=route;
+    account.whenIdle().then(ok=>{
+      if(!ok||draft!==current||route!==currentRoute||previewExit)return;
+      if(!indices.length)leaveSavedPreview();
+      else sendNative(current.parent||current.id,current.id,indices);
+    });
     return;
   }
   // Keep the actual sms: URL on the link so the system composer opens directly
@@ -1273,7 +1340,7 @@ function handlePreviewSend(event) {
   const target = event.currentTarget.dataset.previewTarget;
   if (target === undefined) {
     event.preventDefault();
-    if (storeDraft()) go("detail", { id: draft.parent || draft.id });
+    if (storeDraft()) leaveSavedPreview();
     return;
   }
   const index = Number(target);

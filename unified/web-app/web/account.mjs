@@ -663,7 +663,7 @@ async function boot() {
   $('account-label').textContent=session.user.label;
   $('account-email').textContent=accountValue(session.user);
   installAdmin(adapter);
-  await import('./app.mjs?v=20270101-permission-first');
+  await import('./app.mjs?v=20270101-preview-back');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
