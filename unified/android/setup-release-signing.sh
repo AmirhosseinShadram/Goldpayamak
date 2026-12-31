@@ -12,7 +12,7 @@ for tool in gh keytool openssl sha256sum base64; do
   command -v "$tool" >/dev/null || { echo "Missing $tool. Install gh, openjdk-17-jre-headless and openssl first." >&2; exit 1; }
 done
 if ! gh auth status --hostname github.com >/dev/null 2>&1; then
-  gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key
+  gh auth login --hostname github.com --git-protocol https --web
 fi
 # Confirm repository secret access before generating anything.
 names=$(gh secret list --repo "$repo" | awk '{print $1}')
