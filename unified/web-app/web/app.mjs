@@ -1059,25 +1059,39 @@ function printReport() {
   const heading = el("div", "", "print-head");
   const title = reportMode === "transfer" ? "گزارش حواله" : "گزارش طلایی";
   heading.append(el("strong", title), el("p", `بازهٔ گزارش: ${localDigits(from)} تا ${localDigits(to)}`));
+  // Keep the same pagination rules in Safari/Chrome and the existing Android
+  // print WebView, which receives only this markup (not the app stylesheet).
+  const keepTogether = "page-break-inside: avoid; break-inside: avoid;";
+  const keepNext = "page-break-after: avoid; break-after: avoid;";
+  heading.setAttribute("style", keepTogether + keepNext);
   print.replaceChildren(heading);
   for (const entry of matches) {
     const group = el("section", "", "print-request");
-    // Android prints this markup in a separate WebView without the app stylesheet.
-    if (print.childElementCount > 1) {
-      group.style.cssText = "margin-top: 14pt; padding-top: 12pt; border-top: 1px solid #aaa";
-    }
+    // Prefer keeping the entire request together. If its history is too tall
+    // for one page, the individual message blocks remain the break boundaries.
+    group.setAttribute("style", keepTogether + (print.childElementCount > 1
+      ? "margin-top: 14pt; padding-top: 12pt; border-top: 1px solid #aaa;" : ""));
     versions(entry).forEach((version, i) => {
       const area = el("section", "", "print-entry");
+      area.setAttribute("style", keepTogether);
       const heading = el("h2", versionTitle(version, i));
+      heading.setAttribute("style", keepTogether + keepNext);
       heading.append(el("time", dateLabel(version.at) + (i ? "" : " · " + entryState(entry)[0])));
-      area.append(heading, el("p", entryText(version)));
+      const messageText = el("p", entryText(version));
+      messageText.setAttribute("style", keepNext);
+      area.append(heading, messageText);
       const table = el("table");
+      table.setAttribute("style", keepTogether);
       const cols = ["نام", "شماره", "وضعیت ارسال"];
-      const tr = table.createTHead().insertRow();
+      const thead = table.createTHead();
+      thead.setAttribute("style", "display: table-header-group;" + keepTogether + keepNext);
+      const tr = thead.insertRow();
+      tr.setAttribute("style", keepTogether + keepNext);
       for (const label of cols) tr.append(el("th", label));
       const body = table.createTBody();
       for (const message of version.messages.filter(({ phone }) => phone)) {
         const row = body.insertRow();
+        row.setAttribute("style", keepTogether);
         row.insertCell().textContent = message.name;
         row.insertCell().append(displayPhone(message.phone));
         row.insertCell().textContent = statusLabel(message);

@@ -247,15 +247,24 @@ dialog h2 { font-size: 1.38rem; margin-bottom: 17px; }
   #print:not([hidden]) { display: block; }
   .print-head { border-bottom: 1px solid #999; padding-bottom: 6pt; margin-bottom: 10pt; }
   .print-head strong { font-size: 17pt; }
+  /* A request should travel as a unit when it fits. Long histories can fall
+     back to breaks between versions, and oversized tables between whole rows. */
+  .print-request, .print-entry, .print-entry table, .print-head, .print-entry thead, .print-entry tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .print-head, .print-entry h2, .print-entry p, .print-entry thead, .print-entry thead tr {
+    page-break-after: avoid;
+    break-after: avoid;
+  }
   .print-entry { margin-bottom: 9pt; }
-  .print-entry h2 { padding: 2pt 6pt; background: #eae8df; font-weight: 700; break-after: avoid; }
+  .print-entry h2 { padding: 2pt 6pt; background: #eae8df; font-weight: 700; }
   .print-entry time { float: left; font-weight: 400; }
   .print-entry p { white-space: pre-wrap; overflow-wrap: anywhere; padding: 4pt 7pt; }
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 2pt 5pt; border: 1px solid #c9c7bc; text-align: center; }
   th { background: #eae8df; }
   thead { display: table-header-group; }
-  tr { break-inside: avoid; }
 }
 .entry-card.button { display: block; padding: 14px 15px; background: var(--surface); color: var(--ink); border: 1px solid var(--soft-edge); border-radius: 16px; }
 .entry-body { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
