@@ -198,6 +198,14 @@ dialog .field { --field-bg: var(--dialog); }
 #report .dates { margin-block: 19px 12px; }
 #report .date-chips { margin-bottom: 23px; }
 #report-list, #contact-list { margin-top: 12px; }
+#report-list { gap: 28px; }
+#report-list > .record + .record { position: relative; }
+#report-list > .record + .record::before {
+  content: "";
+  position: absolute;
+  inset: -15px 0 auto;
+  border-top: 1px solid var(--edge);
+}
 .summary { color: var(--gold); margin-top: 9px; }
 summary { color: var(--gold); padding-block: 6px; }
 .contact-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
@@ -247,6 +255,8 @@ dialog h2 { font-size: 1.38rem; margin-bottom: 17px; }
 }
 .entry-card.button { display: block; padding: 14px 15px; background: var(--surface); color: var(--ink); border: 1px solid var(--soft-edge); border-radius: 16px; }
 .entry-body { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
+.entry-match { display: block; margin-block-start: 8px; color: var(--muted); overflow-wrap: anywhere; }
+.entry-card mark { background: var(--gold-soft); color: var(--on-soft); border-radius: 3px; }
 .person-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 #settings .settings-card h2 + .chips { margin-top: 12px; }
 #dialog-body a { justify-self: start; }
@@ -332,10 +342,10 @@ input[type="tel"] { font-size: 1.06rem; }
 
 .status-sheet-label { color: var(--muted); font-size: .82rem; font-weight: 500; }
 .recipient-row:has(.recipient-message-tools) { flex-wrap: wrap; }
-.recipient-message-tools { flex: 1 0 100%; min-width: 0; }
-.recipient-message-tools summary,.status-more summary { min-height: 44px; padding: 10px 2px; color: var(--gold); }
-.recipient-message-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.recipient-message-actions .button { min-height: 44px; }
+.recipient-message-tools { flex: 1 0 100%; min-width: 0; margin-block-start: 4px; }
+.recipient-message-tools .button { min-height: 44px; padding-inline: 12px; }
+.status-more summary { min-height: 44px; padding: 10px 2px; color: var(--gold); }
+#detail .compact-recipients .recipient-row + .recipient-row { padding-block-start: 10px; margin-block-start: 6px; border-top: 1px solid var(--soft-edge); }
 
 #install-guide {
   width: min(410px, calc(100% - 24px)); max-height: min(640px, calc(100dvh - 24px));

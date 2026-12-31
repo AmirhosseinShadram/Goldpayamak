@@ -371,9 +371,9 @@ function storeDraft() {
   return true;
 }
 
-function messageLink(message, onOpen, numberOnly = false) {
-  const link = el("a", numberOnly ? "باز کردن فقط با شماره" : appleMobile ? "باز کردن Messages" : "باز کردن پیامک", "button outline");
-  link.href = smsUrl(message.phone, message.body, navigator, { includeBody: !numberOnly });
+function messageLink(message, onOpen) {
+  const link = el("a", appleMobile ? "باز کردن Messages" : "باز کردن پیامک", "button outline");
+  link.href = smsUrl(message.phone, message.body, navigator);
   link.addEventListener("click", (event) => {
     if (!onOpen()) event.preventDefault();
   });
@@ -651,10 +651,53 @@ function header(entry, version, i) {
   return container;
 }
 
+function highlightedText(text, query, snippet = false) {
+  const offsets = [];
+  let offset = 0;
+  for (const character of text) {
+    const end = offset + character.length;
+    const length = searchText(character).length;
+    for (let i = 0; i < length; i++) offsets.push([offset, end]);
+    offset = end;
+  }
+  const normalized = searchText(text);
+  const first = normalized.indexOf(query);
+  const start = snippet ? Math.max(0, offsets[first][0] - 32) : 0;
+  const end = snippet ? Math.min(text.length, offsets[first + query.length - 1][1] + 32) : text.length;
+  const content = document.createDocumentFragment();
+  if (start) content.append("…");
+  let cursor = start;
+  for (let index = first; index !== -1; index = normalized.indexOf(query, index + query.length)) {
+    const from = offsets[index][0], to = offsets[index + query.length - 1][1];
+    if (to > end) break;
+    if (from < cursor) continue;
+    content.append(text.slice(cursor, from), el("mark", text.slice(from, to)));
+    cursor = to;
+  }
+  content.append(text.slice(cursor, end));
+  if (end < text.length) content.append("…");
+  return content;
+}
+
+function matchingMessage(entry, search) {
+  for (const { messages } of versions(entry)) {
+    for (const { name, phone, body } of messages) {
+      const fields = [name, phone, body];
+      const combined = fields.join(" ");
+      if (searchText(combined).includes(search)) {
+        return fields.find(field => searchText(field).includes(search)) ?? combined;
+      }
+    }
+  }
+}
+
 function renderList(mode) {
   const search = searchText(value("list-search"));
-  const results = entries.filter((entry) => entry.mode === mode && versions(entry).some(({ messages }) =>
-    messages.some(({ name, body, phone }) => searchText(`${name} ${phone} ${body}`).includes(search))));
+  const results = entries.filter(entry => entry.mode === mode).flatMap(entry => {
+    if (!search) return [{ entry }];
+    const match = matchingMessage(entry, search);
+    return match === undefined ? [] : [{ entry, match }];
+  });
   const root = get("entry-list");
   root.replaceChildren();
   get("list-new").textContent = mode === "transfer" ? "ثبت حواله جدید" : "ثبت طلایی جدید";
@@ -663,14 +706,24 @@ function renderList(mode) {
     return;
   }
   if (mode === "gold") root.append(el("h2", "آخرین طلایی‌ها"));
-  for (const entry of results) {
+  for (const { entry, match } of results) {
     const [label, tone] = entryState(entry);
     const card = button("", "record entry-card", () => go("detail", { id: entry.id }));
     const meta = el("span", "", "record-head");
     const time = el("time", dateLabel(entry.at));
     time.dir = "ltr";
     meta.append(time, el("span", label, "badge " + tone));
-    card.append(meta, el("span", entryText(entry), "entry-body"));
+    const text = entryText(entry);
+    const inBody = search && searchText(text).includes(search);
+    const body = el("span", "", "entry-body");
+    body.append(inBody ? highlightedText(text, search) : text);
+    card.append(meta, body);
+    if (search && !inBody) {
+      const excerpt = el("span", "", "entry-match");
+      excerpt.dir = "auto";
+      excerpt.append(highlightedText(match, search, true));
+      card.append(excerpt);
+    }
     root.append(card);
   }
 }
@@ -818,13 +871,11 @@ function personRows(entry, version, readOnly = false) {
       if(native.available&&version.id===lastVersion(entry).id&&[undefined,null,"failed","opened"].includes(message.status))actions.append(button("ارسال پیامک","badge outline",()=>sendNative(entry.id,version.id,[index])));
     }
     row.append(person, actions);
-    if (!readOnly && !native.available && !["sent","delivered","queued","sending"].includes(message.status)) {
-      const tools = el("details", "", "recipient-message-tools");
-      const links = el("div", "", "recipient-message-actions");
-      const open = () => openSavedMessage(entry, version, index);
-      links.append(messageLink(message, open),button("کپی متن", "outline", () => copy(message.body)));
-      if (appleMobile) links.append(messageLink(message, open, true));
-      tools.append(el("summary", "ابزار پیامک"),links);
+    if (!readOnly && !native.available && !["queued", "sending"].includes(message.status)) {
+      const tools = el("div", "", "recipient-message-tools");
+      const link = messageLink(message, () => openSavedMessage(entry, version, index));
+      link.setAttribute("aria-label", link.textContent + " برای " + message.name);
+      tools.append(link);
       row.append(tools);
     }
     area.append(row);
@@ -1050,6 +1101,11 @@ function printReport() {
   heading.append(el("strong", title), el("p", `بازهٔ گزارش: ${localDigits(from)} تا ${localDigits(to)}`));
   print.replaceChildren(heading);
   for (const entry of matches) {
+    const group = el("section", "", "print-request");
+    // Android prints this markup in a separate WebView without the app stylesheet.
+    if (print.childElementCount > 1) {
+      group.style.cssText = "margin-top: 14pt; padding-top: 12pt; border-top: 1px solid #aaa";
+    }
     versions(entry).forEach((version, i) => {
       const area = el("section", "", "print-entry");
       const heading = el("h2", versionTitle(version, i));
@@ -1068,8 +1124,9 @@ function printReport() {
         if (entry.mode === "transfer") row.insertCell().textContent = ({ confirmed: "تأیید", disputed: "مغایرت" })[message.reply] ?? "—";
       }
       area.append(table);
-      print.append(area);
+      group.append(area);
     });
+    print.append(group);
   }
   print.hidden = false;
   const old = document.title;
