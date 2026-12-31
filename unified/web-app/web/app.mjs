@@ -377,8 +377,8 @@ function storeDraft() {
   return true;
 }
 
-function messageLink(message, onOpen) {
-  const link = el("a", appleMobile ? "باز کردن Messages" : "باز کردن پیامک", "button outline");
+function messageLink(message, onOpen, label = appleMobile ? "باز کردن Messages" : "باز کردن پیامک") {
+  const link = el("a", label, "button outline");
   link.href = smsUrl(message.phone, message.body, navigator);
   link.addEventListener("click", (event) => {
     if (!onOpen()) event.preventDefault();
@@ -737,6 +737,7 @@ function renderList(mode) {
 function openSavedMessage(entry, version, index) {
   if (account && account.pending()) { notify("ابتدا منتظر ذخیره اطلاعات بمانید."); return false; }
   const message = version.messages[index];
+  if (nativeSending || ["queued", "sending"].includes(message.status)) { notify("ابتدا منتظر پایان صف ارسال بمانید."); return false; }
   if (message.status === "sent" || message.status === "delivered") return true;
   if (!setMessageStatus(entry.id, version.id, index, { status: "opened" })) return false;
   setTimeout(renderDetail, 0);
@@ -747,51 +748,32 @@ function partyLabel(entry, index) {
   return entry.mode === "transfer" ? "طرف " + localDigits(index + 1) : "طرف معامله";
 }
 
-function replyAllowed(entry, version) {
-  return entry.mode === "transfer" && version.kind !== "cancel";
-}
-
 function deliveryTone(message) {
   return message.status === "delivered" ? "confirmed" :
     message.status === "failed" ? "cancelled" : message.status === "sent" || message.status === "opened" ? "pending-status" : "neutral";
 }
 
-function replyBadge(message, readOnly = false) {
-  const label = ({ confirmed: "تأیید", disputed: "مغایرت" })[message.reply] ?? "بدون پاسخ";
-  const tone = ({ confirmed: "confirmed", disputed: "cancelled" })[message.reply] ?? "neutral";
-  const badge = el("span", label + (readOnly && message.reply ? " (دستی)" : ""), "badge " + tone);
-  if (message.reply) badge.title = "پاسخ ثبت‌شده به‌صورت دستی";
-  return badge;
-}
-
-function statusDialog(entry, version, index, field = "status") {
+function statusDialog(entry, version, index) {
   const message = version.messages[index];
-  const allowReply = field === "reply" && replyAllowed(entry, version);
   const initialStatus = message.status ?? null;
-  const initialReply = message.reply ?? null;
   let status = initialStatus;
-  let reply = initialReply;
   const identity = el("div", "", "status-sheet-identity");
   identity.append(el("strong", message.name), displayPhone(message.phone));
-  const explanation = el("p", allowReply ? "پاسخ واقعی طرف معامله را ثبت کنید." : native.available ? "وضعیت سیم‌کارت خودکار ثبت می‌شود. فقط در صورت نیاز دستی تغییر دهید." : "وضعیتی را که در برنامه پیامک دیده‌اید انتخاب کنید.", "muted status-sheet-note");
+  const explanation = el("p", native.available ? "وضعیت سیم‌کارت خودکار ثبت می‌شود. فقط در صورت نیاز دستی تغییر دهید." : "وضعیتی را که در برنامه پیامک دیده‌اید انتخاب کنید.", "muted status-sheet-note");
   const current = el("p", "", "status-sheet-current");
   current.append(el("span", "وضعیت فعلی", "status-sheet-label"),el("span",statusLabel(message),"badge "+deliveryTone(message)));
   const delivery = el("div", "", "status-choices");
   delivery.setAttribute("role", "group");
   delivery.setAttribute("aria-label", "وضعیت ارسال پیامک");
-  const replies = el("div", "", "reply-choices");
-  replies.setAttribute("role", "group");
-  replies.setAttribute("aria-label", "پاسخ طرف معامله");
   const error = el("p", "", "error");
   error.setAttribute("role", "alert");
   error.hidden = true;
   const save = button("ذخیره وضعیت", "primary", () => {
     const update = {};
-    if (!allowReply && status !== initialStatus) {
+    if (status !== initialStatus) {
       if(["queued","sending"].includes(initialStatus)&&!confirm("پیامک ممکن است هنوز از سیم‌کارت ارسال شود. تغییر دستی وضعیت، صف دستگاه را متوقف نمی‌کند. ادامه می‌دهید؟"))return;
       update.status = status;
     }
-    if (allowReply && reply !== initialReply) update.reply = reply;
     if (Object.keys(update).length && !setMessageStatus(entry.id, version.id, index, update)) {
       error.textContent = "ذخیره نشد. دسترسی مرورگر به حافظه را بررسی کنید.";
       error.hidden = false;
@@ -799,13 +781,12 @@ function statusDialog(entry, version, index, field = "status") {
     }
     dialog.close();
     renderDetail();
-    [...get("detail").querySelectorAll("[data-status-key]")].find(node => node.dataset.statusKey === version.id + ":" + index + ":" + field)?.focus({ preventScroll: true });
+    [...get("detail").querySelectorAll("[data-status-key]")].find(node => node.dataset.statusKey === version.id + ":" + index + ":status")?.focus({ preventScroll: true });
     notify(account ? "وضعیت در حال ذخیره است." : "وضعیت ثبت شد.");
   });
   const refresh = () => {
     for (const choice of delivery.querySelectorAll("[data-choice]")) choice.setAttribute("aria-pressed", String(choice.dataset.choice === (status ?? "")));
-    for (const choice of replies.children) choice.setAttribute("aria-pressed", String(choice.dataset.choice === (reply ?? "")));
-    if (!allowReply) save.disabled = status === initialStatus;
+    save.disabled = status === initialStatus;
     error.hidden = true;
   };
   const deliveryOptions = [
@@ -833,15 +814,8 @@ function statusDialog(entry, version, index, field = "status") {
   extras.append(...otherOptions.filter(option => option !== currentExtra).map(createChoice));
   more.append(el("summary", "گزینه‌های بیشتر"),extras);
   delivery.append(more);
-  for (const [label, value, tone] of [["تأیید", "confirmed", "confirmed"], ["بدون پاسخ", null, "neutral"], ["مغایرت", "disputed", "cancelled"]]) {
-    const choice = button(label, "sheet-choice " + tone, () => { reply = value; refresh(); });
-    choice.dataset.choice = value ?? "";
-    replies.append(choice);
-  }
   refresh();
-  const body = allowReply ? [identity, explanation, replies] : [identity, current, explanation, delivery];
-  body.push(error);
-  openDialog((allowReply ? "ثبت پاسخ " : "وضعیت ارسال ") + partyLabel(entry, index), body, [save, closeButton("انصراف")], "status-sheet");
+  openDialog("وضعیت ارسال " + partyLabel(entry, index), [identity, current, explanation, delivery, error], [save, closeButton("انصراف")], "status-sheet");
 }
 
 function personRows(entry, version, readOnly = false) {
@@ -855,21 +829,17 @@ function personRows(entry, version, readOnly = false) {
     person.append(name, displayPhone(message.phone));
     const actions = el("div", "", "person-actions");
     if (readOnly) {
-      if (message.reply) actions.append(replyBadge(message, true));
       actions.append(el("span", statusLabel(message), "badge " + deliveryTone(message)));
     } else {
-      if (replyAllowed(entry, version)) {
-        const replyLabel = ({ confirmed: "تأیید", disputed: "مغایرت" })[message.reply] ?? "ثبت دستی";
-        const tone = ({ confirmed: "confirmed", disputed: "cancelled" })[message.reply] ?? "outline";
-        const reply = button(replyLabel, "badge reply-control " + tone, () => statusDialog(entry, version, index, "reply"));
-        reply.setAttribute("aria-label", "تغییر پاسخ " + partyLabel(entry, index) + "، " + message.name + "، " + (message.reply ? replyLabel : "بدون پاسخ"));
-        reply.title = "تغییر پاسخ طرف معامله";
-        reply.dataset.statusKey = version.id + ":" + index + ":reply";
-        actions.append(reply);
+      if (entry.mode === "transfer" && !["queued", "sending"].includes(message.status)) {
+        const link = messageLink(message, () => openSavedMessage(entry, version, index), "باز کردن پیامک");
+        link.classList.add("badge", "sms-open-control");
+        link.setAttribute("aria-label", link.textContent + " برای " + message.name);
+        actions.append(link);
       }
       const label = ({ delivered: "تحویل شد", sent: "ارسال شد", opened: "ارسال نامشخص", queued:"در صف ارسال",sending:"در حال ارسال", failed: "ارسال ناموفق" })[message.status] ?? "آمادهٔ ارسال";
       const tone = message.status === "delivered" ? "pending-status" : deliveryTone(message);
-      const status = button(label, "badge status-control " + tone, () => statusDialog(entry, version, index, "status"));
+      const status = button(label, "badge status-control " + tone, () => statusDialog(entry, version, index));
       status.title = statusLabel(message) + " — تغییر وضعیت ارسال";
       status.setAttribute("aria-label", "تغییر وضعیت ارسال " + partyLabel(entry, index) + "، " + message.name + "، " + statusLabel(message));
       status.dataset.statusKey = version.id + ":" + index + ":status";
@@ -877,7 +847,7 @@ function personRows(entry, version, readOnly = false) {
       if(native.available&&version.id===lastVersion(entry).id&&[undefined,null,"failed","opened"].includes(message.status))actions.append(button("ارسال پیامک","badge outline",()=>sendNative(entry.id,version.id,[index])));
     }
     row.append(person, actions);
-    if (!readOnly && !native.available && !["queued", "sending"].includes(message.status)) {
+    if (entry.mode !== "transfer" && !readOnly && !native.available && !["queued", "sending"].includes(message.status)) {
       const tools = el("div", "", "recipient-message-tools");
       const link = messageLink(message, () => openSavedMessage(entry, version, index));
       link.setAttribute("aria-label", link.textContent + " برای " + message.name);
@@ -1118,7 +1088,7 @@ function printReport() {
       heading.append(el("time", dateLabel(version.at) + (i ? "" : " · " + entryState(entry)[0])));
       area.append(heading, el("p", entryText(version)));
       const table = el("table");
-      const cols = entry.mode === "transfer" ? ["نام", "شماره", "وضعیت ارسال", "وضعیت پاسخ"] : ["نام", "شماره", "وضعیت ارسال"];
+      const cols = ["نام", "شماره", "وضعیت ارسال"];
       const tr = table.createTHead().insertRow();
       for (const label of cols) tr.append(el("th", label));
       const body = table.createTBody();
@@ -1127,7 +1097,6 @@ function printReport() {
         row.insertCell().textContent = message.name;
         row.insertCell().append(displayPhone(message.phone));
         row.insertCell().textContent = statusLabel(message);
-        if (entry.mode === "transfer") row.insertCell().textContent = ({ confirmed: "تأیید", disputed: "مغایرت" })[message.reply] ?? "—";
       }
       area.append(table);
       group.append(area);

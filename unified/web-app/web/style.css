@@ -289,7 +289,6 @@ input[type="tel"] { font-size: 1.06rem; }
 .recipient-row .badge { display: inline-flex; align-items: center; }
 .recipient-row .status-control { background: var(--gold-soft); color: var(--on-soft); border: 1px solid transparent; }
 .recipient-row .status-control.neutral { background: var(--welcome); color: var(--muted); }
-.recipient-row .manual-reply { border-color: var(--gold); }
 .badge.confirmed { background: #e0eee2; color: #23603b; }
 :root[data-theme="dark"] .badge.confirmed { background: #28332a; color: #a4d6b3; }
 .muted { color: var(--muted); }
@@ -371,7 +370,7 @@ input[type="tel"] { font-size: 1.06rem; }
   @keyframes install-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 }
 
-/* Request status: independent delivery and reply, one control per party. */
+/* Request status and compact SMS opening controls. */
 .badge.pending-status { background: var(--gold-soft); color: var(--on-soft); }
 /* Android-style compact identity and directly editable status chips. */
 .compact-recipients { gap: 4px; }
@@ -381,7 +380,9 @@ input[type="tel"] { font-size: 1.06rem; }
 .compact-recipients .recipient-identity .phone-number { font-size: .875rem; font-weight: 650; }
 .compact-recipients .person-actions { flex: 0 0 auto; margin-inline-start: auto; gap: 5px; }
 .compact-recipients .button.badge { min-height: 32px; padding: 3px 8px; border-radius: 100px; font-size: .75rem; font-weight: 500; }
-.compact-recipients .reply-control.outline { border: 1px solid var(--gold); color: var(--gold); background: transparent; }
+.compact-recipients .recipient-row:has(.sms-open-control) { flex-wrap: wrap; }
+.compact-recipients .recipient-row:has(.sms-open-control) .person-actions { max-width: 100%; }
+.compact-recipients .sms-open-control { border: 1px solid var(--gold); color: var(--gold); background: transparent; white-space: nowrap; }
 .compact-recipients .status-control.cancelled { color: var(--danger); background: var(--danger-soft); }
 .compact-recipients .status-control.neutral { color: var(--muted); background: var(--welcome); }
 .compact-recipients .status-control.pending-status { color: var(--on-soft); background: var(--gold-soft); }
@@ -408,8 +409,6 @@ dialog.status-sheet #dialog-body { display: grid; gap: 8px; min-height: 0; overf
 .sheet-choice.pending-status .choice-symbol { color: var(--gold); }
 .choice-indicator { margin-inline-start: auto; width: 17px; height: 17px; border: 1px solid var(--edge); border-radius: 50%; flex-shrink: 0; }
 .sheet-choice[aria-pressed="true"] .choice-indicator { border: 5px solid var(--gold); background: var(--surface); }
-.reply-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.reply-choices .sheet-choice { padding-inline: 4px; }
 .status-sheet #dialog-actions { flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; border-top: 1px solid var(--soft-edge); padding-top: 10px; margin-top: 0; }
 .status-sheet #dialog-actions .primary { min-height: 46px; }
 .sheet-choice.button.confirmed { color: #23603b; }

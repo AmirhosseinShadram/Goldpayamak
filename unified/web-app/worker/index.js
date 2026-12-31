@@ -8,7 +8,6 @@ const defaults = {entries:[],contacts:[],preferences:{dark:false,size:'normal',n
 const eq = (a,b) => JSON.stringify(a)===JSON.stringify(b);
 const versionList = e => [e,...(e.revisions??[])];
 const validStatus = s => s==null || ['opened','queued','sending','sent','delivered','failed'].includes(s);
-const validReply = s => s==null || ['confirmed','disputed'].includes(s);
 const isString = (s,n) => typeof s==='string' && s.length<=n;
 const validId = s => isString(s,100) && /^[A-Za-z0-9_-]+$/.test(s);
 async function identity(request,env) {
@@ -42,7 +41,7 @@ function requestOk(r,mode) {
  return ['toman','grams'].includes(r.unit)&&Array.isArray(r.parties)&&r.parties.length>=2&&r.parties.length<=9&&r.parties.every(p=>p&&isString(p.name,80)&&isString(p.phone,32));
 }
 function messagesOk(m) {
- return Array.isArray(m)&&m.length>0&&m.length<=10&&m.every(x=>x&&isString(x.name,80)&&isString(x.phone,11)&&/^(?:09\d{9})?$/.test(x.phone)&&isString(x.body,2500)&&validStatus(x.status)&&validReply(x.reply)&&(x.nativeAttempt==null||validId(x.nativeAttempt))&&(x.statusSource==null||["native","manual"].includes(x.statusSource)));
+ return Array.isArray(m)&&m.length>0&&m.length<=10&&m.every(x=>x&&isString(x.name,80)&&isString(x.phone,11)&&/^(?:09\d{9})?$/.test(x.phone)&&isString(x.body,2500)&&validStatus(x.status)&&(x.nativeAttempt==null||validId(x.nativeAttempt))&&(x.statusSource==null||["native","manual"].includes(x.statusSource)));
 }
 function immutableVersion(old,v) {
  return old.id===v.id&&old.at===v.at&&old.mode===v.mode&&old.kind===v.kind&&eq(old.request,v.request)&&old.messages.length===v.messages.length&&old.messages.every((m,i)=>m.name===v.messages[i].name&&m.phone===v.messages[i].phone&&m.body===v.messages[i].body);
@@ -93,13 +92,28 @@ function validatePreferences(value) {return value&&typeof value==='object'&&!Arr
 async function saveBucket(env,actor,body) {
  const {bucket,value,revision,legacy}=body??{};
  if(!Object.hasOwn(defaults,bucket)||!Number.isSafeInteger(revision)||revision<0) return fail(400,'درخواست نامعتبر است.');
- const encoded=JSON.stringify(value);
+ let encoded=JSON.stringify(value);
  if(!encoded||new TextEncoder().encode(encoded).length>1000000) return fail(413,'حجم اطلاعات بیش از ظرفیت فعلی است. ابتدا خروجی بگیرید.');
  const prior=await env.DB.prepare('SELECT value_json,revision FROM gp_data WHERE user_id=? AND bucket=?').bind(actor.id,bucket).first();
  if((prior?.revision??0)!==revision) return fail(409,'اطلاعات در دستگاه دیگری تغییر کرده است. صفحه را تازه کنید.');
  const old=prior?JSON.parse(prior.value_json):defaults[bucket];
  const valid=bucket==='entries'?validateEntries(value,old,actor,{legacy:legacy===true&&old.length===0,local:!!env.localActor}):bucket==='contacts'?validateContacts(value):validatePreferences(value);
  if(!valid) return fail(400,'اطلاعات یا نام فرستنده مجاز نیست.');
+ // Obsolete response metadata is read-only legacy history: ignore new values
+ // without deleting any previous records or interfering with delivery statuses.
+ if(bucket==='entries'){
+  const previous=new Map(old.map(entry=>[entry.id,versionList(entry)]));
+  for(const entry of value){
+   const versions=previous.get(entry.id)??[];
+   versionList(entry).forEach((version,i)=>version.messages.forEach((message,j)=>{
+    const priorMessage=versions[i]?.id===version.id?versions[i].messages[j]:null;
+    if(priorMessage&&Object.hasOwn(priorMessage,'reply'))message.reply=priorMessage.reply;
+    else delete message.reply;
+   }));
+  }
+  encoded=JSON.stringify(value);
+ }
+
  const result=prior
   ? await env.DB.prepare('UPDATE gp_data SET value_json=?,revision=revision+1 WHERE user_id=? AND bucket=? AND revision=?').bind(encoded,actor.id,bucket,revision).run()
   : await env.DB.prepare('INSERT OR IGNORE INTO gp_data(user_id,bucket,value_json,revision) VALUES(?,?,?,1)').bind(actor.id,bucket,encoded).run();

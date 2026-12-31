@@ -3,10 +3,22 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../web/'+p,import.meta.url),'utf8');
 const html=read('index.html');
 const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+// The selfhost build injects the mobile-number login form into the shared HTML.
+const vpsBuild=readFileSync(new URL('../../selfhost/build.mjs',import.meta.url),'utf8');
+const vpsIds=[...vpsBuild.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 assert.equal(ids.length,new Set(ids).size,'duplicate HTML IDs');
 for(const [file,pattern] of [['account.mjs',/\$\(['"]([^'"]+)['"]\)/g],['app.mjs',/\bget\(['"]([^'"]+)['"]\)/g]]){
-  for(const match of read(file).matchAll(pattern))assert.ok(ids.includes(match[1]),file+' references missing #'+match[1]);
+  for(const match of read(file).matchAll(pattern))assert.ok(ids.includes(match[1]) || (file==='account.mjs' && vpsIds.includes(match[1])),file+' references missing #'+match[1]);
 }
 assert.ok(ids.includes('admin'),'admin route missing');
 assert.ok(/<section id="admin"[^>]*\bhidden\b/.test(html),'admin view must start hidden');
 console.log('PASS: all literal frontend ID references exist, including the superadmin screen.');
+
+
+const app=read('app.mjs');
+assert.doesNotMatch(app,/replyAllowed|replyBadge|reply-control|ثبت دستی|مغایرت|وضعیت پاسخ/,'obsolete response controls must be absent');
+assert.match(app,/entry\.mode === "transfer" && !\["queued", "sending"\]\.includes\(message\.status\)/,'transfer SMS opening must be unavailable during sending');
+assert.match(app,/messageLink\(message, \(\) => openSavedMessage\(entry, version, index\), "باز کردن پیامک"\)/,'transfer must use the existing SMS composer');
+assert.match(app,/entry\.mode !== "transfer" && !readOnly && !native\.available/,'gold must retain its former composer location');
+assert.match(app,/const cols = \["نام", "شماره", "وضعیت ارسال"\]/,'PDF must only include delivery status');
+console.log('PASS: transfer opens SMS inline; obsolete response controls and PDF column removed.');

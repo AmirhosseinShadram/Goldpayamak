@@ -36,6 +36,14 @@ assert.deepEqual((await call(bob,'/api/session'))[1].data.entries.map(x=>x.id),[
 assert.equal((await entries(alice,[mk('alice-entry')],0))[0],409);
 const changed=mk('alice-entry');changed.messages[0].status='delivered';changed.messages[0].reply='confirmed';
 assert.equal((await entries(alice,[changed],1))[0],200);
+const savedMessage=(await call(alice,'/api/session'))[1].data.entries[0].messages[0];
+assert.equal(savedMessage.status,'delivered');
+assert.equal(Object.hasOwn(savedMessage,'reply'),false,'obsolete response must not be persisted');
+// Simulate history written by an older release without a database migration.
+const legacyEntry=(await call(alice,'/api/session'))[1].data.entries[0];
+legacyEntry.messages[0].reply='disputed';
+sql.prepare("UPDATE gp_data SET value_json=? WHERE user_id=? AND bucket='entries'").run(JSON.stringify([legacyEntry]),alice.id);
+
 const forged=mk('alice-entry');forged.messages[0].body='forged';
 assert.equal((await entries(alice,[forged],2))[0],400);
 assert.equal((await call(alice,'/api/data','PUT',{bucket:'contacts',value:[],revision:0},'https://evil.test'))[0],403);
@@ -45,6 +53,10 @@ assert.equal((await call(owner,'/api/admin/users','PUT',{email:alice.email,label
 assert.equal((await entries(alice,[changed,mk('forbidden')],2))[0],400);
 changed.messages[0].status='sent';
 assert.equal((await entries(alice,[changed],2))[0],200);
+const legacySaved=(await call(alice,'/api/session'))[1].data.entries[0].messages[0];
+assert.equal(legacySaved.status,'sent');
+assert.equal(legacySaved.reply,'disputed','new writes cannot change obsolete legacy history');
+
 assert.equal((await call(owner,'/api/admin/users','PUT',{email:alice.email,label:'Alice',names:['علی'],enabled:false}))[0],200);
 assert.equal((await call(alice,'/api/session'))[0],403);
 assert.equal((await entries(alice,[],3))[0],403);
