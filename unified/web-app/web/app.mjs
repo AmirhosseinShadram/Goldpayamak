@@ -831,7 +831,7 @@ function personRows(entry, version, readOnly = false) {
     if (readOnly) {
       actions.append(el("span", statusLabel(message), "badge " + deliveryTone(message)));
     } else {
-      if (entry.mode === "transfer" && !["queued", "sending"].includes(message.status)) {
+      if (!["queued", "sending"].includes(message.status)) {
         const link = messageLink(message, () => openSavedMessage(entry, version, index), "باز کردن پیامک");
         link.classList.add("badge", "sms-open-control");
         link.setAttribute("aria-label", link.textContent + " برای " + message.name);
@@ -847,13 +847,6 @@ function personRows(entry, version, readOnly = false) {
       if(native.available&&version.id===lastVersion(entry).id&&[undefined,null,"failed","opened"].includes(message.status))actions.append(button("ارسال پیامک","badge outline",()=>sendNative(entry.id,version.id,[index])));
     }
     row.append(person, actions);
-    if (entry.mode !== "transfer" && !readOnly && !native.available && !["queued", "sending"].includes(message.status)) {
-      const tools = el("div", "", "recipient-message-tools");
-      const link = messageLink(message, () => openSavedMessage(entry, version, index));
-      link.setAttribute("aria-label", link.textContent + " برای " + message.name);
-      tools.append(link);
-      row.append(tools);
-    }
     area.append(row);
   });
   return area;

@@ -54,9 +54,32 @@ pending=true;click();assert.equal(prevented,true);pending=false;
 nativeSending=true;click();assert.equal(prevented,true);nativeSending=false;
 entry.messages[0].status='delivered';const count=updates.length;click();assert.equal(prevented,false);assert.equal(updates.length,count,'delivered status must not be overwritten');
 entry.messages[0].status='sending';click();assert.equal(prevented,true);assert.equal(updates.length,count);
-const gold={...mk('gold'),mode:'gold',revisions:[]};
-native.available=false;const goldRows=context.personRows(gold,gold);
-assert.equal(named(goldRows,'sms-open-control').length,0);
-assert.equal(named(goldRows,'recipient-message-tools').length,1);
-native.available=true;assert.equal(linkNodes(context.personRows(gold,gold)).length,0);
-console.log('PASS: transfer recipient rows, SMS URL, original/correction/cancellation, native mode, queued protection, delivery preservation, read-only report and gold.');
+const goldVersion=(id,kind,status)=>({id,kind,messages:[{name:'Gold',phone:'09120000002',body:'gold '+kind,status}]});
+const gold={...goldVersion('gold','original','opened'),mode:'gold',revisions:[goldVersion('gold-correction','correction','delivered'),goldVersion('gold-cancel','cancel',null)]};
+for(const version of [gold,...gold.revisions]){
+ for(const isNative of [false,true]){
+  native.available=isNative;
+  const rows=context.personRows(gold,version);
+  assert.equal(rows.children.length,1);
+  const actions=named(rows,'person-actions')[0];
+  assert.equal(actions.children[0].className.includes('sms-open-control'),true);
+  assert.equal(actions.children[1].className.includes('status-control'),true);
+  assert.equal(named(rows,'recipient-message-tools').length,0);
+  assert.equal(linkNodes(rows).length,1);
+  assert.equal(linkNodes(rows)[0].href,smsUrl(version.messages[0].phone,version.messages[0].body,'Android'));
+  assert.equal(linkNodes(rows)[0].textContent,'باز کردن پیامک');
+  assert.equal(actions.children.filter(x=>x.textContent==='ارسال پیامک').length,isNative&&version===lastVersion(gold)?1:0);
+  assert.equal(linkNodes(context.personRows(gold,version,true)).length,0);
+  for(const status of ['queued','sending']){
+   const previous=version.messages[0].status;
+   version.messages[0].status=status;
+   assert.equal(linkNodes(context.personRows(gold,version)).length,0);
+   version.messages[0].status=previous;
+  }
+ }
+}
+const goldLink=linkNodes(context.personRows(gold,gold))[0];
+goldLink.listeners.click({preventDefault(){assert.fail('gold link should open');}});
+assert.equal(updates.at(-1)[0],gold.id);
+assert.equal(updates.at(-1)[3].status,'opened');
+console.log('PASS: transfer and gold inline recipient rows, SMS URL, original/correction/cancellation, native mode, queued protection, delivery preservation and read-only report.');

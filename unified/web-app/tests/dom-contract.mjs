@@ -17,8 +17,8 @@ console.log('PASS: all literal frontend ID references exist, including the super
 
 const app=read('app.mjs');
 assert.doesNotMatch(app,/replyAllowed|replyBadge|reply-control|ثبت دستی|مغایرت|وضعیت پاسخ/,'obsolete response controls must be absent');
-assert.match(app,/entry\.mode === "transfer" && !\["queued", "sending"\]\.includes\(message\.status\)/,'transfer SMS opening must be unavailable during sending');
+assert.match(app,/if \(!\["queued", "sending"\]\.includes\(message\.status\)\) \{\s*const link = messageLink/,'SMS opening must be unavailable during sending for both modes');
 assert.match(app,/messageLink\(message, \(\) => openSavedMessage\(entry, version, index\), "باز کردن پیامک"\)/,'transfer must use the existing SMS composer');
-assert.match(app,/entry\.mode !== "transfer" && !readOnly && !native\.available/,'gold must retain its former composer location');
+assert.doesNotMatch(app,/recipient-message-tools/,'both modes must use inline composer rather than a separate row');
 assert.match(app,/const cols = \["نام", "شماره", "وضعیت ارسال"\]/,'PDF must only include delivery status');
-console.log('PASS: transfer opens SMS inline; obsolete response controls and PDF column removed.');
+console.log('PASS: transfer and gold open SMS inline; obsolete response controls and PDF column removed.');

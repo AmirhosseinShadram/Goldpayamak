@@ -342,9 +342,6 @@ input[type="tel"] { font-size: 1.06rem; }
 #save[aria-disabled="true"] { opacity: .65; cursor: default; }
 
 .status-sheet-label { color: var(--muted); font-size: .82rem; font-weight: 500; }
-.recipient-row:has(.recipient-message-tools) { flex-wrap: wrap; }
-.recipient-message-tools { flex: 1 0 100%; min-width: 0; margin-block-start: 4px; }
-.recipient-message-tools .button { min-height: 44px; padding-inline: 12px; }
 .status-more summary { min-height: 44px; padding: 10px 2px; color: var(--gold); }
 #detail .compact-recipients .recipient-row + .recipient-row { padding-block-start: 10px; margin-block-start: 6px; border-top: 1px solid var(--soft-edge); }
 
