@@ -84,6 +84,11 @@ export function isAppleMobile({ userAgent = "", platform = "", maxTouchPoints = 
   return /iPhone|iPad|iPod/i.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
 }
 
+// The second transfer party is our own record, never a destination, even in imported history.
+export function isSmsRecipient(mode, message, index) {
+  return !!message?.phone && !(mode === "transfer" && index === 1);
+}
+
 export function smsUrl(phone, body, platform = "", { includeBody = true } = {}) {
   const number = phoneNumber(phone);
   if (!number) throw new Error("شمارهٔ موبایل معتبر نیست.");
@@ -91,3 +96,4 @@ export function smsUrl(phone, body, platform = "", { includeBody = true } = {}) 
   if (!includeBody) return `sms:${number}`;
   return `sms:${number}${apple ? "&" : "?"}body=${encodeURIComponent(body)}`;
 }
+

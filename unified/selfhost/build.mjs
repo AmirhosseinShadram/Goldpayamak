@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync,mkdirSync,cpSync} from 'node:fs';
 const path=(x)=>new URL(x,import.meta.url);
 mkdirSync(path('./build'),{recursive:true});
 cpSync(path('../web-app/web'),path('./build/web'),{recursive:true});
-writeFileSync(path('./build/worker.mjs'),"import {prepare} from '../../web-app/web/messages.mjs';\nconst ASSETS={};\n"+readFileSync(path('../web-app/worker/index.js'),'utf8'));
+writeFileSync(path('./build/worker.mjs'),"import {prepare,isSmsRecipient} from '../../web-app/web/messages.mjs';\nconst ASSETS={};\n"+readFileSync(path('../web-app/worker/index.js'),'utf8'));
 
 const html=path('./build/web/index.html');
 const source=readFileSync(html,'utf8');
@@ -24,3 +24,4 @@ const transformed=source
  .replace(/ایمیل/g,'شماره موبایل');
 if(!transformed.includes('id="local-phone"')||!transformed.includes('id="local-password"'))throw Error('Login form replacement failed');
 writeFileSync(html,transformed);
+

@@ -6,14 +6,15 @@ const source=app.slice(app.indexOf('function showSmsPermissionGuide('),app.index
 function el(tag,text='',className=''){
  return {tag,textContent:text,className,children:[],append(...children){this.children.push(...children);}};
 }
-let opened,notices=[],calls=[],claims=0,prepareError=null,infoSupported=true,granted=false,queuedError=null,closed=0,navigations=[];
+let opened,notices=[],calls=[],claims=0,prepareError=null,infoSupported=true,granted=false,permissionResult=false,queuedError=null,closed=0,navigations=[];
 const native={available:true,async call(method,params){
  calls.push(method);
  if(method==='prepare'){
   if(prepareError)throw new Error(prepareError);
   return {token:'plan'};
  }
- if(method==='smsPermissionInfo'){if(!infoSupported)throw Error('Unsupported');return {canOpenSettings:true,granted,silentPrepare:true};}
+ if(method==='smsPermissionInfo'){if(!infoSupported)throw Error('Unsupported');return {canOpenSettings:true,granted,silentPrepare:true,requestAfterSettings:true};}
+ if(method==='openSmsSettings'){assert.equal(params.requestPermission,true);return {granted:permissionResult};}
  if(method==='enqueue'&&queuedError)throw Error(queuedError);
  return true;
 }};
@@ -28,16 +29,16 @@ await Promise.resolve();
 assert.equal(claims,0,'no server claim after denied device permission');
 assert.deepEqual(calls,['smsPermissionInfo'],'missing permission must never invoke prepare');
 assert.equal(opened.variant,'sms-permission-guide');
-assert.equal(opened.body.length,5);
+assert.equal(opened.body.length,3);
 assert.equal(opened.actions[0].hidden,false);
 await opened.actions[0].click();
 assert.equal(calls.at(-1),'openSmsSettings');
-await opened.actions[1].click();
-assert.equal(closed,1);assert.deepEqual(navigations,[['detail','e']]);
-assert.ok(opened.body.slice(1).flatMap(x=>x.children).filter(x=>x.tag==='details').length===3);
+assert.equal(closed,0);permissionResult=true;await opened.actions[0].click();assert.equal(closed,1);assert.equal(claims,0,'grant does not automatically send');
+assert.equal(opened.actions.length,2,'no manual SMS fallback');
+assert.ok(opened.body.slice(1).flatMap(x=>x.children).filter(x=>x.tag==='details').length===1);
 infoSupported=false;calls=[];opened=null;
 await context.sendNative('e','v',[0]);await Promise.resolve();
-assert.equal(opened.actions[0].hidden,true,'old APK offers manual guide only');
+assert.equal(opened.actions[0].hidden,true,'old APK offers an upgrade notice only');
 assert.equal(claims,0);assert.deepEqual(calls,['smsPermissionInfo'],'old APK may not invoke the restricted prompt');
 infoSupported=true;granted=true;
 prepareError=DENIED;opened=null;calls=[];
@@ -56,6 +57,8 @@ assert.match(notices.at(-1),/وضعیت صف نامشخص/);
 const java=readFileSync(new URL('../../android/app/src/main/java/ir/goldpayamak/unified/MainActivity.java',import.meta.url),'utf8');
 assert.match(java,/case "openSmsSettings":[\s\S]*?Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts\("package",getPackageName\(\),null\)/);
 assert.match(java,/case "smsPermissionInfo":/);
-assert.doesNotMatch(java,/requestPermissions\s*\(/,'native SMS never requests a runtime prompt');
+assert.match(java,/request==31[\s\S]*?requestPermissions\(new String\[\]\{Manifest.permission.SEND_SMS\},32\)/,'SMS prompt only after settings and confirmation');
+assert.match(java,/onJsBeforeUnload[\s\S]*?result.cancel\(\)/,'cancel pending navigation instead of showing English warning');
+assert.match(java,/if\("sms".equals\(u.getScheme\(\)\)\|\|"smsto".equals\(u.getScheme\(\)\)\)return true;/);
 assert.match(java,/case "prepare":[\s\S]*?checkSelfPermission\(Manifest.permission.SEND_SMS\)[\s\S]*?else chooseSim/);
 console.log('PASS: denied permission guide, legacy APK compatibility, package-specific settings, no claim before permission and no automatic resend.');

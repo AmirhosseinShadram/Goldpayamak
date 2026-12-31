@@ -1,5 +1,5 @@
 import { native } from "./native.mjs";
-import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUrl, isAppleMobile } from "./messages.mjs?v=20261230-requests-guide";
+import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUrl, isAppleMobile, isSmsRecipient } from "./messages.mjs?v=20270101-native-only";
 import { keys, read, loadEntries, dayKey, dateLabel, dateRange, normalizeDate, filterReport, searchText, lastVersion, statusLabel } from "./store.mjs?v=20261229-unified";
 
 const account = globalThis.gpAccount;
@@ -398,6 +398,7 @@ function setMessageStatus(entryId, versionId, i, update) {
 }
 
 function markDraftOpened(index) {
+  if (!isSmsRecipient(draft.request.mode,draft.messages[index],index) || native.available || native.expected) return false;
   if (account && account.pending()) { notify("ابتدا منتظر ذخیره اطلاعات بمانید."); return false; }
   if (!storeDraft()) return false;
   const current = draft.messages[index];
@@ -410,7 +411,7 @@ function markDraftOpened(index) {
 }
 
 function previewRecipients() {
-  return draft.messages.flatMap((message, index) => message.phone ? [index] : []);
+  return draft.messages.flatMap((message, index) => isSmsRecipient(draft.request.mode,message,index) ? [index] : []);
 }
 
 function syncPreviewMessages() {
@@ -422,7 +423,7 @@ function syncPreviewMessages() {
 
 function nextPreviewRecipient() {
   const selected = draft.messages[draft.selected];
-  if (selected?.phone && !selected.status) return draft.selected;
+  if (isSmsRecipient(draft.request.mode,selected,draft.selected) && !selected.status) return draft.selected;
   return previewRecipients().find((index) => !draft.messages[index].status) ?? -1;
 }
 
@@ -433,12 +434,12 @@ function selectPreview(index) {
 }
 
 function previewPartyLabel(index) {
-  return "طرف " + localDigits(index + 1) + (draft.messages[index].phone ? "" : " (شما)");
+  return "طرف " + localDigits(index + 1) + (isSmsRecipient(draft.request.mode,draft.messages[index],index) ? "" : " (شما)");
 }
 
 function previewCard(index, all) {
   const message = draft.messages[index];
-  const self = !message.phone;
+  const self = !isSmsRecipient(draft.request.mode,message,index);
   const card = el("article", "", "message preview-card" + (self ? " self-version" : ""));
   const head = el("div", "", "preview-card-head");
   const identity = el("div", "", "preview-identity");
@@ -458,7 +459,7 @@ function previewCard(index, all) {
     const choose = button("انتخاب " + previewPartyLabel(index), "text", () => selectPreview(index));
     choose.setAttribute("aria-label", "انتخاب " + previewPartyLabel(index) + "، " + message.name);
     actions.append(choose);
-  } else if (!native.available && !self && message.status && !["delivered","sent","queued","sending"].includes(message.status)) {
+  } else if (!native.available && !native.expected && !self && message.status && !["delivered","sent","queued","sending"].includes(message.status)) {
     const link = messageLink(message, () => markDraftOpened(index));
     link.textContent = appleMobile ? "باز کردن دوبارهٔ Messages" : "باز کردن مجدد";
     link.className = "button text";
@@ -472,7 +473,7 @@ function renderPreview() {
   if (!draft) return;
   syncPreviewMessages();
   const recipients = previewRecipients();
-  const selfIndices = draft.messages.flatMap((message, index) => message.phone ? [] : [index]);
+  const selfIndices = draft.messages.flatMap((message, index) => isSmsRecipient(draft.request.mode,message,index) ? [] : [index]);
   const order = [...recipients, ...selfIndices];
   if (!order.includes(draft.selected)) draft.selected = order[0];
   const attempted = recipients.filter((index) => !!draft.messages[index].status).length;
@@ -499,7 +500,7 @@ function renderPreview() {
   get("messages").replaceChildren(...visible.map((index) => previewCard(index, draft.showAll)));
   if (!appleMobile && !tabs.hidden) tabs.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   const target = nextPreviewRecipient();
-  if(native.available){
+  if(native.available||native.expected){
     const candidates=recipients.filter(i=>!draft.messages[i].status);
     saveNativeText(candidates.length);
     return;
@@ -543,15 +544,14 @@ function saveNativeText(count){
  get("preview-progress-text").textContent="پیامک‌ها پس از تأیید شما از سیم‌کارت ارسال می‌شوند.";
 }
 function showSmsPermissionGuide(entryId, info) {
-  const intro = el("p", info
-    ? "برای ارسال مستقیم، ابتدا مجوز پیامک را در تنظیمات گوشی فعال کنید. در صورت اعتماد به همین نسخهٔ نصب‌شده، این مجوز را فقط برای گلدپیامک فعال کنید. هیچ پیامکی در این تلاش ارسال نشده است."
-    : "این نسخهٔ اندروید نمی‌تواند مجوز پیامک را بدون نمایش هشدار بررسی کند. برای ارسال مستقیم، نسخهٔ جدید گلدپیامک را نصب کنید. هیچ پیامکی در این تلاش ارسال نشده است.", "sms-guide-intro");
-  const steps = [
-    ["۱. وارد تنظیمات برنامه شوید.", "در تنظیمات گوشی، برنامه‌ها (Apps) ← گلدپیامک یکپارچه را انتخاب کنید.", []],
-    ["۲. اجازهٔ تنظیمات محدودشده", "اگر سه‌نقطه و گزینهٔ Allow restricted settings را می‌بینید، فقط برای همین برنامه آن را فعال کنید. اگر این گزینه وجود ندارد، به مرحلهٔ بعد بروید.", [["sms_guide_app_info.jpg", "منوی سه‌نقطه در اطلاعات برنامه"], ["sms_guide_menu.jpg", "گزینهٔ Allow restricted settings"]]],
-    ["۳. مجوزها (Permissions)", "روی مجوزها بزنید و SMS را انتخاب کنید.", [["sms_guide_restricted.jpg", "محل گزینهٔ Permissions"], ["sms_guide_permissions.jpg", "گزینهٔ SMS در فهرست مجوزها"]]],
-    ["۴. مجوز ارسال پیامک", "گزینهٔ Allow را انتخاب کنید. سپس به گلدپیامک برگردید و دوباره روی ارسال بزنید. برای انتخاب سیم‌کارت، در صورت نیاز مجوز تلفن (Phone) را هم از تنظیمات فعال کنید.", [["sms_guide_allowed.jpg", "مجوز پیامک در حالت Allow"]]],
-  ];
+  const supported = info?.requestAfterSettings === true;
+  const intro = el("p", supported
+    ? "برای فعال‌سازی ارسال مستقیم، ابتدا اجازهٔ تنظیمات محدودشده را فقط برای نسخهٔ مورد اعتماد گلدپیامک فعال کنید. پس از بازگشت، برنامه از شما مجوز پیامک را درخواست می‌کند."
+    : "برای فعال‌سازی مجوز پیامک از داخل برنامه، نسخهٔ جدید اندروید گلدپیامک را نصب کنید.", "sms-guide-intro");
+  const steps = supported ? [
+    ["۱. وارد تنظیمات برنامه شوید.", "روی دکمهٔ زیر بزنید تا اطلاعات همین برنامه باز شود.", []],
+    ["۲. اجازهٔ تنظیمات محدودشده", "از منوی سه‌نقطه گزینهٔ Allow restricted settings را فعال کنید و به گلدپیامک برگردید. اگر این گزینه وجود ندارد، تنظیمات را تغییر ندهید.", [["sms_guide_app_info.jpg", "منوی سه‌نقطه در اطلاعات برنامه"], ["sms_guide_menu.jpg", "گزینهٔ Allow restricted settings"]]],
+  ] : [];
   const cards = steps.map(([title,description,images]) => {
     const card = el("section", "", "sms-guide-step");
     card.append(el("h3",title), el("p",description));
@@ -570,16 +570,16 @@ function showSmsPermissionGuide(entryId, info) {
     return card;
   });
   const settings = button("باز کردن تنظیمات برنامه", "primary", async () => {
-    try { await native.call("openSmsSettings"); }
-    catch { notify("تنظیمات گوشی ← برنامه‌ها ← گلدپیامک را باز کنید."); }
+    settings.disabled=true;
+    try {
+      const result=await native.call("openSmsSettings",{requestPermission:true});
+      if(result?.granted){dialog.close();notify("مجوز پیامک فعال شد. دوباره روی ارسال بزنید.");}
+      else notify("مجوز پیامک فعال نشد. در صورت نیاز دوباره تنظیمات را بررسی کنید.");
+    } catch { notify("تنظیمات برنامه باز نشد؛ دوباره تلاش کنید."); }
+    finally {settings.disabled=false;}
   });
-  settings.hidden = !info?.canOpenSettings;
-  const fallback = button("ارسال از برنامه پیامک", "text", () => {
-    dialog.close();
-    if(route.page!=="detail" || route.id!==entryId)go("detail",{id:entryId});
-    notify("برای هر گیرنده، روی «باز کردن پیامک» بزنید و ارسال را در برنامه پیامک گوشی تأیید کنید.");
-  });
-  openDialog("راهنمای فعال کردن پیامک", [intro, ...cards], [settings, fallback, closeButton("بستن")], "sms-permission-guide");
+  settings.hidden = !supported;
+  openDialog("راهنمای فعال‌سازی ارسال پیامک", [intro, ...cards], [settings, closeButton("بستن")], "sms-permission-guide");
 }
 
 async function sendNative(entryId,versionId,indices){
@@ -680,7 +680,7 @@ function renderHome() {
 }
 
 function entryText(version) {
-  return (version.messages.find(({ phone }) => !phone) ?? version.messages[0])?.body ?? "";
+  return (version.mode === "transfer" ? (version.messages[1] ?? version.messages[0]) : (version.messages.find(({ phone }) => !phone) ?? version.messages[0]))?.body ?? "";
 }
 
 function versionTitle(version, index) {
@@ -784,6 +784,7 @@ function renderList(mode) {
 function openSavedMessage(entry, version, index) {
   if (account && account.pending()) { notify("ابتدا منتظر ذخیره اطلاعات بمانید."); return false; }
   const message = version.messages[index];
+  if (native.available || native.expected || !isSmsRecipient(entry.mode,message,index)) return false;
   if (nativeSending || ["queued", "sending"].includes(message.status)) { notify("ابتدا منتظر پایان صف ارسال بمانید."); return false; }
   if (message.status === "sent" || message.status === "delivered") return true;
   if (!setMessageStatus(entry.id, version.id, index, { status: "opened" })) return false;
@@ -859,7 +860,7 @@ function statusDialog(entry, version, index) {
 function personRows(entry, version, readOnly = false) {
   const area = el("div", "", "recipient-list" + (readOnly ? "" : " compact-recipients"));
   version.messages.forEach((message, index) => {
-    if (!message.phone) return;
+    if (!isSmsRecipient(entry.mode,message,index)) return;
     const row = el("div", "", "person-row recipient-row");
     const person = el("span", "", "recipient-identity");
     const name = el("span", message.name, "recipient-name");
@@ -869,7 +870,7 @@ function personRows(entry, version, readOnly = false) {
     if (readOnly) {
       actions.append(el("span", statusLabel(message), "badge " + deliveryTone(message)));
     } else {
-      if (!["queued", "sending"].includes(message.status)) {
+      if (!native.available && !native.expected && !["queued", "sending"].includes(message.status)) {
         const link = messageLink(message, () => openSavedMessage(entry, version, index), "باز کردن پیامک");
         link.classList.add("badge", "sms-open-control");
         link.setAttribute("aria-label", link.textContent + " برای " + message.name);
@@ -1136,7 +1137,7 @@ function printReport() {
       tr.setAttribute("style", keepTogether + keepNext);
       for (const label of cols) tr.append(el("th", label));
       const body = table.createTBody();
-      for (const message of version.messages.filter(({ phone }) => phone)) {
+      for (const message of version.messages.filter((message,index) => isSmsRecipient(entry.mode,message,index))) {
         const row = body.insertRow();
         row.setAttribute("style", keepTogether);
         row.insertCell().textContent = message.name;
@@ -1240,8 +1241,9 @@ get("preview-all").addEventListener("click", () => {
 });
 function handlePreviewSend(event) {
   if (!draft) { event.preventDefault(); return; }
-  if(native.available){
+  if(native.available||native.expected){
     event.preventDefault();
+    if(!native.available)return notify("در حال اتصال به امکانات اندروید…");
     if(nativeSending)return;
     if(account?.pending())return notify("ابتدا منتظر ذخیره اطلاعات بمانید.");
     const indices=previewRecipients().filter(i=>!draft.messages[i].status);
@@ -1267,7 +1269,7 @@ function handlePreviewSend(event) {
     return;
   }
   const index = Number(target);
-  if (!draft.messages[index]?.phone || draft.messages[index].status || !markDraftOpened(index)) {
+  if (!isSmsRecipient(draft.request.mode,draft.messages[index],index) || draft.messages[index].status || !markDraftOpened(index)) {
     event.preventDefault();
     return;
   }

@@ -67,7 +67,8 @@ const claim=(a,entryId,versionId,indices)=>call(a,'/api/native-sms/claim','POST'
 const events=(a,entryId,versionId,events)=>call(a,'/api/native-sms/events','POST',{entryId,versionId,events});
 assert.equal((await claim(bob,'alice-entry','alice-entry',[0]))[0],404);
 assert.equal((await claim(alice,'alice-entry','alice-entry',[0]))[0],403);
-assert.equal((await claim(bob,'bob-entry','bob-entry',[99]))[0],409); // self/invalid recipient
+assert.equal((await claim(bob,'bob-entry','bob-entry',[99]))[0],409);
+assert.equal((await claim(bob,'bob-entry','bob-entry',[1]))[0],409); // our own party is never a recipient
 const original=mk('bob-entry');
 const indices=original.messages.flatMap((m,i)=>m.phone?[i]:[]);
 const [claimCode,claimed]=await claim(bob,'bob-entry','bob-entry',indices);
@@ -84,3 +85,4 @@ const revised=sess.data.entries;revised[0].messages[j.index].status='opened';rev
 assert.equal((await entries(bob,revised,sess.revisions.entries))[0],200);
 assert.equal((await events(bob,'bob-entry','bob-entry',[{index:j.index,attempt:j.attempt,status:'delivered'}]))[1].entries[0].messages[j.index].status,'opened');
 console.log('PASS: shared native SMS claim, account isolation, duplicate claim rejection, monotonic delivery, forged attempt ignored, manual overrides protected.');
+

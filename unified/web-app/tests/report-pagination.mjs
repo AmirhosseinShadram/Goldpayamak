@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {isSmsRecipient} from '../web/messages.mjs';
 const read=p=>readFileSync(new URL('../web/'+p,import.meta.url),'utf8');
 const app=read('app.mjs'),css=read('style.css');
 const source=app.slice(app.indexOf('function printReport('),app.indexOf('get("back").addEventListener'));
@@ -24,7 +25,7 @@ const node=el('div');node.hidden=true;
 const native={available:false,call(method,payload){this.payload=payload;this.method=method;return Promise.resolve();}};
 let entries=[],mode='transfer',afterPrint,webPrints=0;
 const doc={title:'Goldpayamak'};
-const context={el,native,document:doc,window:{addEventListener(type,fn){assert.equal(type,'afterprint');afterPrint=fn;},print(){webPrints++;}},
+const context={el,native,isSmsRecipient,document:doc,window:{addEventListener(type,fn){assert.equal(type,'afterprint');afterPrint=fn;},print(){webPrints++;}},
  get:id=>{assert.equal(id,'print');return node;},selectedReport:()=>({from:'1405/10/01',to:'1405/10/10',matches:entries}),
  reportMode:'transfer',localDigits:String,versions:e=>[e,...e.revisions],versionTitle:(v,i)=>i?'revision '+i:'original',
  dateLabel:String,entryState:()=>['active'],entryText:v=>v.text,displayPhone:p=>el('bdi',p),statusLabel:m=>m.status,
@@ -32,8 +33,8 @@ const context={el,native,document:doc,window:{addEventListener(type,fn){assert.e
 Object.defineProperty(context,'reportMode',{get:()=>mode});
 runInNewContext(source,context);
 const message=(phone,status)=>({name:'test <&>',phone,status});
-const version=(id,count)=>({id,at:123,text:'text '+id,messages:[message('','self'),...Array.from({length:count},(_,i)=>message('0912000000'+i,i?'ready':'sent'))]});
-const request=(id,count,revisions)=>({...version(id,count),revisions:Array.from({length:revisions},(_,i)=>version(id+'-'+i,count))});
+const version=(id,count)=>({id,at:123,text:'text '+id,messages:Array.from({length:count},(_,i)=>message('0912000000'+i,i?'ready':'sent'))});
+const request=(id,count,revisions)=>{const mode=id.startsWith('g')?'gold':'transfer';const make=id=>{const v=version(id,count);if(mode==='transfer')v.messages.splice(1,0,message('09120000999','self'));return v;};return {...make(id),mode,revisions:Array.from({length:revisions},(_,i)=>make(id+'-'+i))};};
 const together=n=>{assert.match(n.attributes.style,/page-break-inside: avoid;/);assert.match(n.attributes.style,/break-inside: avoid;/);};
 const next=n=>{assert.match(n.attributes.style,/page-break-after: avoid;/);assert.match(n.attributes.style,/break-after: avoid;/);};
 for(const scenario of [
@@ -61,7 +62,7 @@ for(const scenario of [
     assert.match(thead.attributes.style,/display: table-header-group;/);together(thead);next(thead);
     together(thead.children[0]);next(thead.children[0]);
     assert.equal(thead.children[0].children.length,3);
-    assert.equal(tbody.children.length,versions[j].messages.filter(m=>m.phone).length);
+    assert.equal(tbody.children.length,versions[j].messages.filter((m,index)=>isSmsRecipient(entries[i].mode,m,index)).length);
     for(const row of tbody.children)together(row);
    });
   });

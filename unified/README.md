@@ -10,7 +10,7 @@
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
-The current native build (preview.3) checks SMS permission without requesting it at runtime. If it is missing, the shared web app shows the settings guide before claiming any SMS. Older shells without the permission check offer the manual composer instead. If Phone permission is absent, the native shell uses the system default SIM; enable Phone in settings to select between SIMs.
+The preview.4 source keeps direct SIM sending separate from permission setup. The guide only shows the restricted-settings step; on return from settings, a Persian confirmation allows Android to request the SMS permission once. No SMS is claimed until permission is granted and the user confirms sending. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for in-app permission setup. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
 
 ## Architecture
 

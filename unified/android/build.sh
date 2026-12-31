@@ -15,12 +15,12 @@ cp build/resources.apk build/unaligned.apk
 "$TOOLS/zipalign" -f 4 build/unaligned.apk build/unsigned.apk
 if [[ -n "${GP_KEYSTORE:-}" ]]; then
  : "${GP_KEY_ALIAS:?Set GP_KEY_ALIAS}" "${GP_STORE_PASSWORD:?Set GP_STORE_PASSWORD}"
- "$TOOLS/apksigner" sign --ks "$GP_KEYSTORE" --ks-key-alias "$GP_KEY_ALIAS" --ks-pass env:GP_STORE_PASSWORD --key-pass env:GP_STORE_PASSWORD --out build/Goldpayamak-Unified-2.0.0-preview.3.apk build/unsigned.apk
+ "$TOOLS/apksigner" sign --ks "$GP_KEYSTORE" --ks-key-alias "$GP_KEY_ALIAS" --ks-pass env:GP_STORE_PASSWORD --key-pass env:GP_STORE_PASSWORD --out build/Goldpayamak-Unified-2.0.0-preview.4.apk build/unsigned.apk
 else
  mkdir -p build/signing
  if [[ ! -e build/signing/preview.jks ]]; then
   "$JAVA_HOME/bin/keytool" -genkeypair -keystore build/signing/preview.jks -storepass android -keypass android -alias preview -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Goldpayamak Preview"
  fi
- "$TOOLS/apksigner" sign --ks build/signing/preview.jks --ks-key-alias preview --ks-pass pass:android --key-pass pass:android --out build/Goldpayamak-Unified-2.0.0-preview.3.apk build/unsigned.apk
+ "$TOOLS/apksigner" sign --ks build/signing/preview.jks --ks-key-alias preview --ks-pass pass:android --key-pass pass:android --out build/Goldpayamak-Unified-2.0.0-preview.4.apk build/unsigned.apk
 fi
-"$TOOLS/apksigner" verify --verbose build/Goldpayamak-Unified-2.0.0-preview.3.apk
+"$TOOLS/apksigner" verify --verbose build/Goldpayamak-Unified-2.0.0-preview.4.apk

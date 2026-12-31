@@ -136,7 +136,7 @@ async function nativeSms(env,actor,body,claim) {
   if(claim){
    if(versionList(entry).at(-1)!==version) return fail(409,'فقط آخرین نسخه درخواست قابل ارسال است.');
    if(actor.role!=='superadmin'&&!actor.names.includes(version.request?.sender?.trim().normalize('NFC'))) return fail(403,'نام فرستنده دیگر مجاز نیست.');
-   if(indices.some(i=>!version.messages[i]?.phone||!['opened','failed',null,undefined].includes(version.messages[i].status))) return fail(409,'پیامک قبلاً ارسال یا در صف ثبت شده است. وضعیت را بررسی کنید.');
+   if(indices.some(i=>!isSmsRecipient(entry.mode,version.messages[i],i)||!['opened','failed',null,undefined].includes(version.messages[i].status))) return fail(409,'پیامک قبلاً ارسال یا در صف ثبت شده است. وضعیت را بررسی کنید.');
    for(const index of indices){
     const m=version.messages[index];const attempt=crypto.randomUUID();
     m.status='queued';m.statusSource='native';m.nativeAttempt=attempt;
@@ -204,3 +204,4 @@ export default {async fetch(request,env) {
   return new Response(request.method==='HEAD'?null:bytes,{headers:{'Content-Type':asset[0],'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'}});
  } catch(e) {return fail(500,'خطای سرور؛ دوباره تلاش کنید.');}
 }};
+
