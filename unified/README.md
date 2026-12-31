@@ -5,12 +5,12 @@
 - Live web: https://goldpayamakbot.ir
 - Web/PWA and shared API source: [web-app](web-app/)
 - Lightweight Android WebView shell: [android](android/)
-- Current test APK: [Goldpayamak-Unified-2.0.0-preview.2.apk](releases/Goldpayamak-Unified-2.0.0-preview.2.apk)
-- Previous signed test APK: [preview.1](releases/Goldpayamak-Unified-2.0.0-preview.1.apk) (different certificate; cannot be upgraded in place to preview.2)
+- Current test APK: [Goldpayamak-Unified-2.0.0-preview.3.apk](releases/Goldpayamak-Unified-2.0.0-preview.3.apk)
+- Previous signed test APKs: [preview.1](releases/Goldpayamak-Unified-2.0.0-preview.1.apk) and [preview.2](releases/Goldpayamak-Unified-2.0.0-preview.2.apk) (different certificates; cannot be upgraded in place to preview.3)
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
-The next native build (preview.3) checks SMS permission without requesting it at runtime. If it is missing, the shared web app shows the settings guide before claiming any SMS. Older shells without the permission check offer the manual composer instead. If Phone permission is absent, the native shell uses the system default SIM; enable Phone in settings to select between SIMs.
+The current native build (preview.3) checks SMS permission without requesting it at runtime. If it is missing, the shared web app shows the settings guide before claiming any SMS. Older shells without the permission check offer the manual composer instead. If Phone permission is absent, the native shell uses the system default SIM; enable Phone in settings to select between SIMs.
 
 ## Architecture
 
@@ -46,7 +46,7 @@ export ANDROID_HOME=/path/to/android-sdk
 bash build.sh
 ```
 
-The script verifies the APK signature. For a reproducible update of an installed APK, use the same signing certificate; the fallback preview key is local to the build directory and a newly generated key is not interchangeable. For production, securely supply GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD. Do not commit the key or credentials. Checked-in APKs are not rebuilt by ordinary web deployments or web CI. Preview.2 adds a package-specific settings shortcut for the SMS permission guide. The guide itself also works in preview.1 using manual settings steps. The Android Preview workflow creates a test APK artifact only when native files change, or by manual dispatch. Without the original signing key, a fresh test artifact cannot update an installed preview APK; clear any pending SMS queue and verify synchronized data before replacing it.
+The script verifies the APK signature. For a reproducible update of an installed APK, use the same signing certificate; the fallback preview key is local to the build directory and a newly generated key is not interchangeable. For production, securely supply GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD. Do not commit the key or credentials. Checked-in APKs are not rebuilt by ordinary web deployments or web CI. Preview.2 adds a package-specific settings shortcut for the SMS permission guide. Preview.1 cannot check permission, so it offers the manual composer and an upgrade notice; preview.2 supports the web preflight check. The Android Preview workflow creates a test APK artifact only when native files change, or by manual dispatch. Without the original signing key, a fresh test artifact cannot update an installed preview APK; clear any pending SMS queue and verify synchronized data before replacing it.
 
 ## Legacy Android
 
