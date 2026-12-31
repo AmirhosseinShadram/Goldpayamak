@@ -1,17 +1,12 @@
-name: Android Preview
+name: Android Release
 on:
-  push:
-    branches: [main, 'ccr-**']
-    paths:
-      - 'unified/android/**'
-      - '.github/workflows/android-preview.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-preview:
+  build-release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,27 +18,29 @@ jobs:
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Build and verify test APK
+      - name: Build and verify permanently signed APK
         env:
           GP_KEYSTORE_B64: ${{ secrets.GP_ANDROID_KEYSTORE_B64 }}
           GP_KEY_ALIAS: ${{ secrets.GP_ANDROID_KEY_ALIAS }}
           GP_STORE_PASSWORD: ${{ secrets.GP_ANDROID_STORE_PASSWORD }}
+          GP_EXPECTED_CERT_SHA256: ${{ secrets.GP_ANDROID_CERT_SHA256 }}
         run: |
-          if [ -n "$GP_KEYSTORE_B64" ]; then
-            umask 077
-            export GP_KEYSTORE="$RUNNER_TEMP/goldpayamak-signing.jks"
-            printf '%s' "$GP_KEYSTORE_B64" | base64 -d > "$GP_KEYSTORE"
-            trap 'rm -f "$GP_KEYSTORE"' EXIT
-          else
-            echo 'Using a newly generated preview key; APK may require a fresh install.'
-          fi
+          set -euo pipefail
+          : "${GP_KEYSTORE_B64:?Permanent release key must be configured}"
+          : "${GP_KEY_ALIAS:?Release key alias must be configured}"
+          : "${GP_STORE_PASSWORD:?Release key password must be configured}"
+          : "${GP_EXPECTED_CERT_SHA256:?Release certificate fingerprint must be configured}"
+          umask 077
+          export GP_KEYSTORE="$RUNNER_TEMP/goldpayamak-release.p12"
+          trap 'rm -f "$GP_KEYSTORE"' EXIT
+          printf '%s' "$GP_KEYSTORE_B64" | base64 -d > "$GP_KEYSTORE"
           bash unified/android/build.sh
           cd unified/android/build
-          sha256sum Goldpayamak-Unified-2.0.0-preview.5.apk > SHA256SUMS
+          sha256sum Goldpayamak-Unified-2.0.0.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Goldpayamak-Android-preview.5
+          name: Goldpayamak-Android-2.0.0
           path: |
-            unified/android/build/Goldpayamak-Unified-2.0.0-preview.5.apk
+            unified/android/build/Goldpayamak-Unified-2.0.0.apk
             unified/android/build/SHA256SUMS
           if-no-files-found: error

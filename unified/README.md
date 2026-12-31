@@ -10,7 +10,7 @@
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
-The preview.5 APK requests the normal SMS permission on the first explicit send action. A system restriction warning may appear on sideloaded installs; after rejection the Persian guide offers package-specific restricted settings, not an automatic retry loop. The permission request after returning from settings still requires a user acknowledgement. Once granted, an explicit send button issues the send plan directly without a second cost confirmation; an available dual-SIM picker is retained. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for the revised permission flow. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
+The release candidate 2.0.0 has the same behavior as preview.5. The preview.5 APK requests the normal SMS permission on the first explicit send action. A system restriction warning may appear on sideloaded installs; after rejection the Persian guide offers package-specific restricted settings, not an automatic retry loop. The permission request after returning from settings still requires a user acknowledgement. Once granted, an explicit send button issues the send plan directly without a second cost confirmation; an available dual-SIM picker is retained. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for the revised permission flow. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
 
 ## Architecture
 
@@ -38,15 +38,16 @@ The shared API code in `web-app/worker` is reused by the VPS build. The Sites Wo
 
 ## Build Android (native changes only)
 
-Install JDK 17+ and Android SDK platform 35 + build-tools 35.0.0, then:
+The final 2.0.0 APK uses the permanent project-owned signing certificate. On the owner's server, with GitHub CLI and JRE 17 installed:
+
 ```sh
-cd android
-export JAVA_HOME=/path/to/jdk
-export ANDROID_HOME=/path/to/android-sdk
-bash build.sh
+bash unified/android/setup-release-signing.sh
 ```
 
-The script verifies the APK signature. For a reproducible update of an installed APK, use the same signing certificate; the fallback preview key is local to the build directory and a newly generated key is not interchangeable. For production, securely supply GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD. Do not commit the key or credentials. Checked-in APKs are not rebuilt by ordinary web deployments or web CI. Preview.2 adds a package-specific settings shortcut for the SMS permission guide. Preview.1 cannot check permission and shows an upgrade notice; previews 2 and 3 support the web preflight check. Preview.4 adds permission setup and blocks external SMS composer links. The Android Preview workflow creates a test APK artifact only when native files change, or by manual dispatch. Without the original signing key, a fresh test artifact cannot update an installed preview APK; clear any pending SMS queue and verify synchronized data before replacing it.
+The script creates the key once in a private directory outside the repository, registers encrypted GitHub Actions secrets, and requests the manual Android Release workflow. Repeated use reuses the same key; it refuses to recreate a missing key when existing signing secrets are present. Back up the key and password privately. Never commit or send either. Release builds require all signing credentials plus the expected public certificate SHA-256 and reject certificate mismatch; there is no random test-key fallback. Web/server deployments do not build an APK. The existing preview APK remains the published test artifact until the permanently signed APK is verified and published. A one-time clean install is required when replacing the differently signed preview, after syncing data and clearing the SMS queue.
+
+For manual native builds, install JDK 17+ and SDK platform/build-tools 35.0.0, and securely supply `GP_KEYSTORE`, `GP_KEY_ALIAS`, `GP_STORE_PASSWORD`, and `GP_EXPECTED_CERT_SHA256` to `bash unified/android/build.sh`. Do not put credentials in source control.
+
 
 ## Legacy Android
 

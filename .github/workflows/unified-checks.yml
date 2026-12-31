@@ -29,6 +29,7 @@ jobs:
         working-directory: unified
         run: |
           bash -n android/build.sh
+          bash -n android/setup-release-signing.sh
           bash -n selfhost/deploy.sh
           cd releases
           sha256sum -c SHA256SUMS
