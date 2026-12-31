@@ -1,5 +1,5 @@
 import { native } from "./native.mjs";
-import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUrl, isAppleMobile } from "./messages.mjs?v=20261230-ios-webapp";
+import { currency, weight, localDigits, latinDigits, phoneNumber, prepare, smsUrl, isAppleMobile } from "./messages.mjs?v=20261230-requests-guide";
 import { keys, read, loadEntries, dayKey, dateLabel, dateRange, normalizeDate, filterReport, searchText, lastVersion, statusLabel } from "./store.mjs?v=20261229-unified";
 
 const account = globalThis.gpAccount;
@@ -371,9 +371,9 @@ function storeDraft() {
   return true;
 }
 
-function messageLink(message, onOpen) {
-  const link = el("a", appleMobile ? "باز کردن Messages" : "باز کردن پیامک", "button outline");
-  link.href = smsUrl(message.phone, message.body, navigator);
+function messageLink(message, onOpen, numberOnly = false) {
+  const link = el("a", numberOnly ? "باز کردن فقط با شماره" : appleMobile ? "باز کردن Messages" : "باز کردن پیامک", "button outline");
+  link.href = smsUrl(message.phone, message.body, navigator, { includeBody: !numberOnly });
   link.addEventListener("click", (event) => {
     if (!onOpen()) event.preventDefault();
   });
@@ -493,6 +493,8 @@ function renderPreview() {
   get("messages").replaceChildren(...visible.map((index) => previewCard(index, draft.showAll)));
   if (!appleMobile && !tabs.hidden) tabs.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   const target = nextPreviewRecipient();
+  const numberOnly = get("sms-number-only");
+  numberOnly.hidden = true;
   if(native.available){
     const candidates=recipients.filter(i=>!draft.messages[i].status);
     saveNativeText(candidates.length);
@@ -502,7 +504,7 @@ function renderPreview() {
   save.removeAttribute("aria-disabled");
   if (appleMobile) {
     document.querySelector(".preview-instruction").textContent =
-      "متن را کپی کنید، سپس Messages را باز کنید و متن را در پیام گیرنده بچسبانید.";
+      "اگر متن در Messages وارد نشد، از «کپی متن» و «باز کردن فقط با شماره» استفاده کنید.";
   }
   if (draft.saved && account?.pending()) {
     save.textContent = account.syncFailed() ? "ثبت کامل نشده است" : "در حال ذخیرهٔ درخواست…";
@@ -519,6 +521,12 @@ function renderPreview() {
     save.href = !draft.saved && account ? "#preview" : smsUrl(message.phone, message.body, navigator);
     save.dataset.previewTarget = String(target);
     save.setAttribute("aria-label", save.textContent + " برای " + message.name);
+    if (appleMobile && draft.saved) {
+      numberOnly.href = smsUrl(message.phone, message.body, navigator, { includeBody: false });
+      numberOnly.dataset.previewTarget = String(target);
+      numberOnly.setAttribute("aria-label","باز کردن فقط با شماره برای " + message.name);
+      numberOnly.hidden = false;
+    }
   } else {
     save.textContent = "مشاهدهٔ جزئیات درخواست";
     save.href = "#detail";
@@ -651,6 +659,37 @@ function header(entry, version, i) {
   return container;
 }
 
+function deliverySummary(version) {
+  const groups = new Map();
+  for (const message of version.messages) {
+    if (!message.phone) continue;
+    const text = statusLabel(message),group = groups.get(text);
+    if (group) group.count++;
+    else groups.set(text, { count: 1, tone: deliveryTone(message) });
+  }
+  const badges = el("span", "", "transaction-badges");
+  if (!groups.size) badges.append(el("span", "بدون گیرنده", "badge neutral"));
+  for (const [text, { count, tone }] of groups) badges.append(el("span", localDigits(count) + " " + text, "badge " + tone));
+  return badges;
+}
+
+function transactionSummary(entry) {
+  const version = lastVersion(entry),request = version.request,summary = el("span", "", "transaction-summary");
+  const title = entry.mode === "transfer" ? "حواله" : request?.side === "buy" ? "خرید طلا" : request?.side === "sell" ? "فروش طلا" : "معامله طلا";
+  const amount = typeof request?.amount === "string"
+    ? (entry.mode === "transfer" && request.unit === "grams" ? weight : currency)(request.amount) : "";
+  const heading = el("span", "", "transaction-heading");
+  const time = el("time", dateLabel(entry.at));time.dateTime = new Date(entry.at).toISOString();time.dir = "ltr";
+  heading.append(el("strong", title),time);
+  const [label,tone] = entryState(entry);
+  const state = el("span", "", "transaction-meta");
+  state.append(el("span", "وضعیت درخواست", "transaction-label"),el("span", label, "badge " + tone));
+  const delivery = el("span", "", "transaction-meta");
+  delivery.append(el("span", "ارسال پیامک", "transaction-label"),deliverySummary(version));
+  summary.append(heading,el("span",amount||entryText(version),"transaction-amount"),state,delivery);
+  return summary;
+}
+
 function renderList(mode) {
   const search = searchText(value("list-search"));
   const results = entries.filter((entry) => entry.mode === mode && versions(entry).some(({ messages }) =>
@@ -664,13 +703,8 @@ function renderList(mode) {
   }
   if (mode === "gold") root.append(el("h2", "آخرین طلایی‌ها"));
   for (const entry of results) {
-    const [label, tone] = entryState(entry);
-    const card = button("", "record entry-card", () => go("detail", { id: entry.id }));
-    const meta = el("span", "", "record-head");
-    const time = el("time", dateLabel(entry.at));
-    time.dir = "ltr";
-    meta.append(time, el("span", label, "badge " + tone));
-    card.append(meta, el("span", entryText(entry), "entry-body"));
+    const card = button("", "record entry-card transaction-card", () => go("detail", { id: entry.id }));
+    card.append(transactionSummary(entry));
     root.append(card);
   }
 }
@@ -742,12 +776,14 @@ function statusDialog(entry, version, index, field = "status") {
     notify(account ? "وضعیت در حال ذخیره است." : "وضعیت ثبت شد.");
   });
   const canOpen = !native.available && !allowReply && !["sent","delivered","queued","sending"].includes(message.status);
-  const reopen = canOpen ? messageLink(message, () => {
+  const openAgain = () => {
     if (status !== initialStatus || reply !== initialReply) return false;
     if (!openSavedMessage(entry, version, index)) return false;
     dialog.close();
     return true;
-  }) : null;
+  };
+  const reopen = canOpen ? messageLink(message, openAgain) : null;
+  const numberOnly = reopen && appleMobile ? messageLink(message, openAgain, true) : null;
   const reopenNote = el("p", "برای باز کردن پیامک، ابتدا تغییرات وضعیت را ذخیره کنید.", "muted status-sheet-note");
   reopenNote.hidden = true;
   const refresh = () => {
@@ -756,6 +792,7 @@ function statusDialog(entry, version, index, field = "status") {
     if (reopen) {
       const dirty = status !== initialStatus || reply !== initialReply;
       reopen.hidden = dirty;
+      if (numberOnly) numberOnly.hidden = dirty;
       reopenNote.hidden = !dirty;
     }
   };
@@ -782,12 +819,13 @@ function statusDialog(entry, version, index, field = "status") {
   refresh();
   const body = [identity, explanation, allowReply ? replies : delivery];
   if (reopen) body.push(reopen, reopenNote);
+  if (numberOnly) body.push(numberOnly, button("کپی متن پیامک", "outline", () => copy(message.body)));
   body.push(error);
   openDialog((allowReply ? "ثبت پاسخ " : "وضعیت ارسال ") + partyLabel(entry, index), body, [save, closeButton("انصراف")], "status-sheet");
 }
 
-function personRows(entry, version, readOnly = false) {
-  const area = el("div", "", "recipient-list" + (readOnly ? "" : " compact-recipients"));
+function personRows(entry, version, readOnly = false, detailed = false) {
+  const area = el("div", "", "recipient-list" + (readOnly ? "" : " compact-recipients") + (detailed ? " detailed-recipients" : ""));
   version.messages.forEach((message, index) => {
     if (!message.phone) return;
     const row = el("div", "", "person-row recipient-row");
@@ -796,6 +834,12 @@ function personRows(entry, version, readOnly = false) {
     name.title = partyLabel(entry, index);
     person.append(name, displayPhone(message.phone));
     const actions = el("div", "", "person-actions");
+    const addControl = (label,control) => {
+      if (!detailed) { actions.append(control); return; }
+      const group = el("span", "", "recipient-control");
+      group.append(el("span", label, "transaction-label"),control);
+      actions.append(group);
+    };
     if (readOnly) {
       if (message.reply) actions.append(replyBadge(message, true));
       actions.append(el("span", statusLabel(message), "badge " + deliveryTone(message)));
@@ -807,7 +851,7 @@ function personRows(entry, version, readOnly = false) {
         reply.setAttribute("aria-label", "تغییر پاسخ " + partyLabel(entry, index) + "، " + message.name + "، " + (message.reply ? replyLabel : "بدون پاسخ"));
         reply.title = "تغییر پاسخ طرف معامله";
         reply.dataset.statusKey = version.id + ":" + index + ":reply";
-        actions.append(reply);
+        addControl("پاسخ طرف",reply);
       }
       const label = ({ delivered: "تحویل شد", sent: "ارسال شد", opened: "ارسال نامشخص", queued:"در صف ارسال",sending:"در حال ارسال", failed: "ارسال ناموفق" })[message.status] ?? "آمادهٔ ارسال";
       const tone = message.status === "delivered" ? "pending-status" : deliveryTone(message);
@@ -815,7 +859,7 @@ function personRows(entry, version, readOnly = false) {
       status.title = statusLabel(message) + " — تغییر وضعیت ارسال";
       status.setAttribute("aria-label", "تغییر وضعیت ارسال " + partyLabel(entry, index) + "، " + message.name + "، " + statusLabel(message));
       status.dataset.statusKey = version.id + ":" + index + ":status";
-      actions.append(status);
+      addControl("وضعیت پیامک",status);
       if(native.available&&version.id===lastVersion(entry).id&&[undefined,null,"failed","opened"].includes(message.status))actions.append(button("ارسال پیامک","badge outline",()=>sendNative(entry.id,version.id,[index])));
     }
     row.append(person, actions);
@@ -860,19 +904,36 @@ function renderDetail() {
     root.replaceChildren(el("p", "درخواست در سوابق این مرورگر پیدا نشد.", "empty"));
     return;
   }
-  const main = requestCard(entry, entry, 0, false);
-  if (lastVersion(entry).kind !== "cancel" && lastVersion(entry).request && !lastVersion(entry).messages.some(m=>["queued","sending"].includes(m.status))) {
+  const latest=lastVersion(entry),sameEntry=root.dataset.entryId===entry.id;
+  const openVersions=sameEntry&&root.querySelector(".transaction-version")
+    ? new Set([...root.querySelectorAll(".transaction-version[open]")].map(node=>node.dataset.versionId)) : null;
+  const focusKey=sameEntry&&root.contains(document.activeElement)?document.activeElement.dataset.statusKey:null;
+  const main=el("section","","record transaction-overview");
+  main.setAttribute("aria-label","خلاصه درخواست");
+  main.append(transactionSummary(entry));
+  if (latest.kind !== "cancel" && latest.request && !latest.messages.some(m=>["queued","sending"].includes(m.status))) {
     const actions = el("div", "", "record-actions");
     actions.append(button("اصلاحیه", "primary", () => startForm(entry.mode, entry)), button("کنسلی", "danger solid", () => cancelDialog(entry)));
     main.append(actions);
   }
-  main.append(el("hr"), personRows(entry, entry));
-  const historyArea = el("div", "", "stack");
-  historyArea.append(main);
-  if (entry.revisions.length) {
-    historyArea.append(el("h2", "کارهای انجام‌شده"), ...entry.revisions.map((revision, i) => requestCard(entry, revision, i + 1)));
-  }
-  root.replaceChildren(historyArea);
+  const historyArea=el("section","","stack transaction-history");
+  historyArea.setAttribute("aria-labelledby","transaction-history-title");
+  const historyTitle=el("h2","پیامک‌ها و سابقه درخواست");historyTitle.id="transaction-history-title";
+  historyArea.append(historyTitle,...versions(entry).map((version,index)=>{
+    const details=el("details","","record transaction-version");
+    details.dataset.versionId=version.id;
+    details.open=openVersions?openVersions.has(version.id)||(version===latest&&root.dataset.latestVersion!==latest.id):version===latest;
+    const heading=el("summary"),time=el("time",dateLabel(version.at));time.dateTime=new Date(version.at).toISOString();time.dir="ltr";
+    heading.append(el("strong",versionTitle(version,index)),time);
+    const content=el("div","","transaction-version-content");
+    content.append(el("p",entryText(version)),personRows(entry,version,false,true));
+    details.append(heading,content);
+    return details;
+  }));
+  root.dataset.entryId=entry.id;
+  root.dataset.latestVersion=latest.id;
+  root.replaceChildren(main,historyArea);
+  if(focusKey)[...root.querySelectorAll("[data-status-key]")].find(node=>node.dataset.statusKey===focusKey)?.focus({preventScroll:true});
 }
 
 function contactItem(contact, actions) {
@@ -1083,17 +1144,6 @@ document.querySelectorAll("[data-new]").forEach((node) => node.addEventListener(
 get("list-new").addEventListener("click", () => startForm(route.page));
 get("list-search").addEventListener("input", () => renderList(route.page));
 get("support").addEventListener("click", () => go("order"));
-const installButton = get("install-web-app");
-installButton.hidden = !appleMobile || navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-installButton.addEventListener("click", () => {
-  const steps = el("ol");
-  for (const text of [
-    "گلدپیامک را در Safari باز کنید.",
-    "از منوی اشتراک‌گذاری، Add to Home Screen را بزنید.",
-    "اگر گزینه Open as Web App نمایش داده شد، آن را روشن کنید و Add را بزنید."
-  ]) steps.append(el("li", text));
-  openDialog("نصب گلدپیامک روی آیفون", [steps], [closeButton()]);
-});
 get("order-back").addEventListener("click", () => {
   if (route.depth) history.back();
   else go(route.back || "more");
@@ -1156,7 +1206,7 @@ get("preview-all").addEventListener("click", () => {
   draft.showAll = !draft.showAll;
   renderPreview();
 });
-get("save").addEventListener("click", (event) => {
+function handlePreviewSend(event) {
   if (!draft) { event.preventDefault(); return; }
   if(native.available){
     event.preventDefault();
@@ -1178,7 +1228,7 @@ get("save").addEventListener("click", (event) => {
       return;
     }
   }
-  const target = get("save").dataset.previewTarget;
+  const target = event.currentTarget.dataset.previewTarget;
   if (target === undefined) {
     event.preventDefault();
     if (storeDraft()) go("detail", { id: draft.parent || draft.id });
@@ -1192,7 +1242,9 @@ get("save").addEventListener("click", (event) => {
   const pending = previewRecipients().find((next) => !draft.messages[next].status);
   draft.selected = pending ?? index;
   draft.showAll = false;
-});
+}
+get("save").addEventListener("click", handlePreviewSend);
+get("sms-number-only").addEventListener("click", handlePreviewSend);
 get("contact-search").addEventListener("input", renderContacts);
 get("contact-add").addEventListener("click", () => contactDialog());
 get("night").addEventListener("change", (event) => savePreferences({ ...preferences, dark: event.target.checked }));

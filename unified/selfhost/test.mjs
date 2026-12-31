@@ -225,8 +225,9 @@ try{
   assert.equal(png.readUInt32BE(16),size);
   assert.equal(png.readUInt32BE(20),size);
  }
- assert.equal(smsUrl('09123456789','متن','iPhone'),'sms:09123456789');
- assert.equal(smsUrl('09123456789','متن',{userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5}),'sms:09123456789');
+ assert.equal(smsUrl('09123456789','متن','iPhone'),'sms:09123456789&body='+encodeURIComponent('متن'));
+ assert.equal(smsUrl('09123456789','متن',{userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5}),'sms:09123456789&body='+encodeURIComponent('متن'));
+ assert.equal(smsUrl('09123456789','متن','iPhone',{includeBody:false}),'sms:09123456789');
  assert.match(smsUrl('09123456789','متن','Android'),/^sms:09123456789\?body=/);
  assert.equal((await fetch(origin+'/state/goldpayamak.sqlite')).status,404);
 

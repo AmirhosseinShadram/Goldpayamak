@@ -11,8 +11,8 @@
   <link rel="icon" href="./assets/gold_bars.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/goldpayamak-180.png">
-  <link rel="stylesheet" href="./style.css?v=20261230-ios-webapp">
-  <script type="module" src="./account.mjs?v=20261230-ios-webapp"></script>
+  <link rel="stylesheet" href="./style.css?v=20261230-requests-guide">
+  <script type="module" src="./account.mjs?v=20261230-requests-guide"></script>
 </head>
 <body>
   <section id="login" class="login-page" aria-labelledby="login-title">
@@ -126,6 +126,7 @@
         <div id="messages" class="stack"></div>
         <div id="preview-footer" class="footer">
           <a id="save" class="button primary wide" href="#detail">ثبت و باز کردن پیامک</a>
+          <a id="sms-number-only" class="button text wide" href="#preview" hidden>باز کردن فقط با شماره</a>
         </div>
       </section>
       <section id="detail" class="page" hidden></section>
@@ -253,6 +254,30 @@
       <div id="dialog-actions"></div>
     </dialog>
   </div>
+  <dialog id="install-guide" aria-labelledby="install-guide-title" aria-describedby="install-guide-description">
+    <div class="install-heading">
+      <img src="/assets/goldpayamak-180.png" width="64" height="64" alt="">
+      <div>
+        <h2 id="install-guide-title">گلدپیامک روی صفحه اصلی</h2>
+        <p id="install-guide-description">افزودن وب‌اپ از Safari</p>
+      </div>
+    </div>
+    <ol class="install-steps">
+      <li>
+        <span class="install-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M8 10H5v11h14V10h-3"/></svg></span>
+        <div><strong>اشتراک‌گذاری <bdi lang="en">Share</bdi></strong><p>دکمه اشتراک‌گذاری Safari را بزنید.</p></div>
+      </li>
+      <li>
+        <span class="install-symbol" aria-hidden="true"><span class="icon icon-plus"></span></span>
+        <div><strong>افزودن به صفحه اصلی <bdi lang="en">Add to Home Screen</bdi></strong><p>این گزینه را از منوی بازشده انتخاب کنید.</p></div>
+      </li>
+      <li>
+        <span class="install-symbol" aria-hidden="true"><span class="icon icon-home"></span></span>
+        <div><strong>افزودن <bdi lang="en">Add</bdi></strong><p>اگر <bdi lang="en">Open as Web App</bdi> نمایش داده شد، آن را روشن کنید و افزودن را بزنید.</p></div>
+      </li>
+    </ol>
+    <form method="dialog"><button class="button outline wide" type="submit">فعلاً در مرورگر ادامه می‌دهم</button></form>
+  </dialog>
   <div id="print" hidden></div>
   <template id="party-template">
     <div class="party">

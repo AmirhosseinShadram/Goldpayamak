@@ -84,9 +84,10 @@ export function isAppleMobile({ userAgent = "", platform = "", maxTouchPoints = 
   return /iPhone|iPad|iPod/i.test(userAgent) || (platform === "MacIntel" && maxTouchPoints > 1);
 }
 
-export function smsUrl(phone, body, platform = "") {
+export function smsUrl(phone, body, platform = "", { includeBody = true } = {}) {
   const number = phoneNumber(phone);
   if (!number) throw new Error("شمارهٔ موبایل معتبر نیست.");
   const apple = isAppleMobile(typeof platform === "string" ? { userAgent: platform } : platform);
-  return apple ? `sms:${number}` : `sms:${number}?body=${encodeURIComponent(body)}`;
+  if (!includeBody) return `sms:${number}`;
+  return `sms:${number}${apple ? "&" : "?"}body=${encodeURIComponent(body)}`;
 }

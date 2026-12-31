@@ -1,6 +1,6 @@
 import { keys, read, loadEntries } from './store.mjs';
 import { native } from './native.mjs';
-import { latinDigits, phoneNumber } from './messages.mjs';
+import { latinDigits, phoneNumber, isAppleMobile } from './messages.mjs?v=20261230-requests-guide';
 const $=id=>document.getElementById(id);
 const localLogin=$('login-link')?.tagName==='FORM';
 const accountField=localLogin?'phone':'email';
@@ -26,6 +26,25 @@ function showLogin(text,status) {
  $('login-link').hidden=status!==401;
  $('switch-account').hidden=status!==403;
  $('login-retry').hidden=status===401||status===403;
+}
+function setupInstallGuide(){
+ if(!isAppleMobile(navigator)||navigator.standalone===true||matchMedia('(display-mode: standalone)').matches)return;
+ const guide=$('install-guide'),trigger=$('install-web-app');
+ const openGuide=()=>{if(!guide.open)guide.showModal();};
+ trigger.hidden=false;
+ trigger.onclick=openGuide;
+ const agent=navigator.userAgent;
+ if(!/Safari\//.test(agent)||/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/i.test(agent))return;
+ try{
+  if(localStorage.getItem('gp-install-guide-seen'))return;
+  localStorage.setItem('gp-install-guide-seen','1');
+ }catch{
+  try{
+   if(sessionStorage.getItem('gp-install-guide-seen'))return;
+   sessionStorage.setItem('gp-install-guide-seen','1');
+  }catch{return;}
+ }
+ openGuide();
 }
 const namesChanged=(a,b)=>JSON.stringify(a.names)!==JSON.stringify(b.names);
 function accountAdapter(session) {
@@ -644,7 +663,7 @@ async function boot() {
   $('account-label').textContent=session.user.label;
   $('account-email').textContent=accountValue(session.user);
   installAdmin(adapter);
-  await import('./app.mjs?v=20261230-ios-webapp');
+  await import('./app.mjs?v=20261230-requests-guide');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
@@ -681,6 +700,7 @@ if(localLogin){
  });
  for(const id of ['logout','switch-account'])$(id).addEventListener('click',event=>{event.preventDefault();void logoutLocal();});
 }
+setupInstallGuide();
 await boot();
 if(localLogin&&!$('login-link').hidden){
  try{
