@@ -651,49 +651,6 @@ function header(entry, version, i) {
   return container;
 }
 
-function deliverySummary(version) {
-  const groups = new Map();
-  for (const message of version.messages) {
-    if (!message.phone) continue;
-    const text = statusLabel(message),group = groups.get(text);
-    if (group) group.count++;
-    else groups.set(text, { count: 1, tone: deliveryTone(message) });
-  }
-  const badges = el("span", "", "transaction-badges");
-  if (!groups.size) badges.append(el("span", "بدون گیرنده", "badge neutral"));
-  for (const [text, { count, tone }] of groups) badges.append(el("span", localDigits(count) + " " + text, "badge " + tone));
-  return badges;
-}
-
-function transactionSummary(entry) {
-  const version = lastVersion(entry),request = version.request,summary = el("span", "", "transaction-summary");
-  const title = entry.mode === "transfer" ? "حواله" : request?.side === "buy" ? "خرید طلا" : request?.side === "sell" ? "فروش طلا" : "معامله طلا";
-  const amount = typeof request?.amount === "string"
-    ? (entry.mode === "transfer" && request.unit === "grams" ? weight : currency)(request.amount) : "";
-  const heading = el("span", "", "transaction-heading");
-  const headingText = el("span", "", "transaction-heading-text");
-  const parties = entry.mode === "transfer"
-    ? (Array.isArray(request?.parties) && request.parties.length ? request.parties : version.messages.filter(message => message.phone))
-    : [];
-  const names = parties.flatMap((party,index) => {
-    const name = typeof party?.name === "string" ? party.name.trim() : "";
-    return name ? ["طرف " + localDigits(index ? index + 2 : 1) + ": " + name] : [];
-  });
-  if (names.length) {
-    const rest = names.length > 2 ? " و " + localDigits(names.length - 2) + " طرف دیگر" : "";
-    headingText.append(el("span", title, "transaction-label"),el("strong",names.slice(0, 2).join(" · ")+rest));
-  } else headingText.append(el("strong", title));
-  const time = el("time", dateLabel(entry.at));time.dateTime = new Date(entry.at).toISOString();time.dir = "ltr";
-  heading.append(headingText,time);
-  const [label,tone] = entryState(entry);
-  const state = el("span", "", "transaction-meta");
-  state.append(el("span", "وضعیت درخواست", "transaction-label"),el("span", label, "badge " + tone));
-  const delivery = el("span", "", "transaction-meta");
-  delivery.append(el("span", "ارسال پیامک", "transaction-label"),deliverySummary(version));
-  summary.append(heading,el("span",amount||entryText(version),"transaction-amount"),state,delivery);
-  return summary;
-}
-
 function renderList(mode) {
   const search = searchText(value("list-search"));
   const results = entries.filter((entry) => entry.mode === mode && versions(entry).some(({ messages }) =>
@@ -707,8 +664,13 @@ function renderList(mode) {
   }
   if (mode === "gold") root.append(el("h2", "آخرین طلایی‌ها"));
   for (const entry of results) {
-    const card = button("", "record entry-card transaction-card", () => go("detail", { id: entry.id }));
-    card.append(transactionSummary(entry));
+    const [label, tone] = entryState(entry);
+    const card = button("", "record entry-card", () => go("detail", { id: entry.id }));
+    const meta = el("span", "", "record-head");
+    const time = el("time", dateLabel(entry.at));
+    time.dir = "ltr";
+    meta.append(time, el("span", label, "badge " + tone));
+    card.append(meta, el("span", entryText(entry), "entry-body"));
     root.append(card);
   }
 }
@@ -754,7 +716,7 @@ function statusDialog(entry, version, index, field = "status") {
   identity.append(el("strong", message.name), displayPhone(message.phone));
   const explanation = el("p", allowReply ? "پاسخ واقعی طرف معامله را ثبت کنید." : native.available ? "وضعیت سیم‌کارت خودکار ثبت می‌شود. فقط در صورت نیاز دستی تغییر دهید." : "وضعیتی را که در برنامه پیامک دیده‌اید انتخاب کنید.", "muted status-sheet-note");
   const current = el("p", "", "status-sheet-current");
-  current.append(el("span", "وضعیت فعلی", "transaction-label"),el("span",statusLabel(message),"badge "+deliveryTone(message)));
+  current.append(el("span", "وضعیت فعلی", "status-sheet-label"),el("span",statusLabel(message),"badge "+deliveryTone(message)));
   const delivery = el("div", "", "status-choices");
   delivery.setAttribute("role", "group");
   delivery.setAttribute("aria-label", "وضعیت ارسال پیامک");
@@ -823,8 +785,8 @@ function statusDialog(entry, version, index, field = "status") {
   openDialog((allowReply ? "ثبت پاسخ " : "وضعیت ارسال ") + partyLabel(entry, index), body, [save, closeButton("انصراف")], "status-sheet");
 }
 
-function personRows(entry, version, readOnly = false, detailed = false) {
-  const area = el("div", "", "recipient-list" + (readOnly ? "" : " compact-recipients") + (detailed ? " detailed-recipients" : ""));
+function personRows(entry, version, readOnly = false) {
+  const area = el("div", "", "recipient-list" + (readOnly ? "" : " compact-recipients"));
   version.messages.forEach((message, index) => {
     if (!message.phone) return;
     const row = el("div", "", "person-row recipient-row");
@@ -833,12 +795,6 @@ function personRows(entry, version, readOnly = false, detailed = false) {
     name.title = partyLabel(entry, index);
     person.append(name, displayPhone(message.phone));
     const actions = el("div", "", "person-actions");
-    const addControl = (label,control) => {
-      if (!detailed) { actions.append(control); return; }
-      const group = el("span", "", "recipient-control");
-      group.append(el("span", label, "transaction-label"),control);
-      actions.append(group);
-    };
     if (readOnly) {
       if (message.reply) actions.append(replyBadge(message, true));
       actions.append(el("span", statusLabel(message), "badge " + deliveryTone(message)));
@@ -850,7 +806,7 @@ function personRows(entry, version, readOnly = false, detailed = false) {
         reply.setAttribute("aria-label", "تغییر پاسخ " + partyLabel(entry, index) + "، " + message.name + "، " + (message.reply ? replyLabel : "بدون پاسخ"));
         reply.title = "تغییر پاسخ طرف معامله";
         reply.dataset.statusKey = version.id + ":" + index + ":reply";
-        addControl("پاسخ طرف",reply);
+        actions.append(reply);
       }
       const label = ({ delivered: "تحویل شد", sent: "ارسال شد", opened: "ارسال نامشخص", queued:"در صف ارسال",sending:"در حال ارسال", failed: "ارسال ناموفق" })[message.status] ?? "آمادهٔ ارسال";
       const tone = message.status === "delivered" ? "pending-status" : deliveryTone(message);
@@ -858,11 +814,11 @@ function personRows(entry, version, readOnly = false, detailed = false) {
       status.title = statusLabel(message) + " — تغییر وضعیت ارسال";
       status.setAttribute("aria-label", "تغییر وضعیت ارسال " + partyLabel(entry, index) + "، " + message.name + "، " + statusLabel(message));
       status.dataset.statusKey = version.id + ":" + index + ":status";
-      addControl("وضعیت پیامک",status);
+      actions.append(status);
       if(native.available&&version.id===lastVersion(entry).id&&[undefined,null,"failed","opened"].includes(message.status))actions.append(button("ارسال پیامک","badge outline",()=>sendNative(entry.id,version.id,[index])));
     }
     row.append(person, actions);
-    if (detailed && !native.available && !["sent","delivered","queued","sending"].includes(message.status)) {
+    if (!readOnly && !native.available && !["sent","delivered","queued","sending"].includes(message.status)) {
       const tools = el("details", "", "recipient-message-tools");
       const links = el("div", "", "recipient-message-actions");
       const open = () => openSavedMessage(entry, version, index);
@@ -912,36 +868,26 @@ function renderDetail() {
     root.replaceChildren(el("p", "درخواست در سوابق این مرورگر پیدا نشد.", "empty"));
     return;
   }
-  const latest=lastVersion(entry),sameEntry=root.dataset.entryId===entry.id;
-  const openVersions=sameEntry&&root.querySelector(".transaction-version")
-    ? new Set([...root.querySelectorAll(".transaction-version[open]")].map(node=>node.dataset.versionId)) : null;
-  const focusKey=sameEntry&&root.contains(document.activeElement)?document.activeElement.dataset.statusKey:null;
-  const main=el("section","","record transaction-overview");
-  main.setAttribute("aria-label","خلاصه درخواست");
-  main.append(transactionSummary(entry));
-  if (latest.kind !== "cancel" && latest.request && !latest.messages.some(m=>["queued","sending"].includes(m.status))) {
+  const latest = lastVersion(entry);
+  const focusKey = root.dataset.entryId === entry.id && root.contains(document.activeElement)
+    ? document.activeElement.dataset.statusKey : null;
+  const main = requestCard(entry, entry, 0, false);
+  if (latest.kind !== "cancel" && latest.request && !latest.messages.some(({ status }) => ["queued", "sending"].includes(status))) {
     const actions = el("div", "", "record-actions");
     actions.append(button("اصلاحیه", "primary", () => startForm(entry.mode, entry)), button("کنسلی", "danger solid", () => cancelDialog(entry)));
     main.append(actions);
   }
-  const historyArea=el("section","","stack transaction-history");
-  historyArea.setAttribute("aria-labelledby","transaction-history-title");
-  const historyTitle=el("h2","پیامک‌ها و سابقه درخواست");historyTitle.id="transaction-history-title";
-  historyArea.append(historyTitle,...versions(entry).map((version,index)=>{
-    const details=el("details","","record transaction-version");
-    details.dataset.versionId=version.id;
-    details.open=openVersions?openVersions.has(version.id)||(version===latest&&root.dataset.latestVersion!==latest.id):version===latest;
-    const heading=el("summary"),time=el("time",dateLabel(version.at));time.dateTime=new Date(version.at).toISOString();time.dir="ltr";
-    heading.append(el("strong",versionTitle(version,index)),time);
-    const content=el("div","","transaction-version-content");
-    content.append(el("p",entryText(version)),personRows(entry,version,false,true));
-    details.append(heading,content);
-    return details;
-  }));
-  root.dataset.entryId=entry.id;
-  root.dataset.latestVersion=latest.id;
-  root.replaceChildren(main,historyArea);
-  if(focusKey)[...root.querySelectorAll("[data-status-key]")].find(node=>node.dataset.statusKey===focusKey)?.focus({preventScroll:true});
+  main.append(el("hr"), personRows(entry, entry));
+  const historyArea = el("div", "", "stack");
+  historyArea.append(main);
+  if (entry.revisions.length) {
+    historyArea.append(el("h2", "کارهای انجام‌شده"), ...entry.revisions.map((revision, i) => requestCard(entry, revision, i + 1)));
+  }
+  root.dataset.entryId = entry.id;
+  root.replaceChildren(historyArea);
+  if (focusKey) {
+    [...root.querySelectorAll("[data-status-key]")].find(node => node.dataset.statusKey === focusKey)?.focus({ preventScroll: true });
+  }
 }
 
 function contactItem(contact, actions) {

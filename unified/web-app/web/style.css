@@ -330,36 +330,12 @@ input[type="tel"] { font-size: 1.06rem; }
 #preview-footer { background: var(--bar); border-top: 1px solid var(--soft-edge); }
 #save[aria-disabled="true"] { opacity: .65; cursor: default; }
 
-.entry-card.transaction-card { padding: 13px 14px; }
-.transaction-summary { display: grid; min-width: 0; gap: 8px; }
-.transaction-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.transaction-heading-text { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
-.transaction-heading strong { font-size: 1.02rem; }
-.transaction-heading time,.transaction-version summary time { font-size: .8rem; color: var(--muted); white-space: nowrap; }
-.transaction-amount { font-size: 1.06rem; font-weight: 700; color: var(--gold); overflow-wrap: anywhere; }
-.transaction-card .transaction-amount { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.transaction-meta { display: grid; gap: 7px; align-items: baseline; border-top: 1px solid var(--soft-edge); padding-top: 7px; justify-items: start; }
-.transaction-label { color: var(--muted); font-size: .82rem; font-weight: 500; }
-.transaction-badges { display: flex; flex-wrap: wrap; gap: 4px 7px; }
-.transaction-summary .badge { white-space: normal; }
-.transaction-overview { margin-bottom: 16px; }
-.transaction-overview .button { min-height: 44px; }
-.transaction-history h2 { font-weight: 650; }
-.transaction-version summary { min-height: 44px; display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; }
-.transaction-version summary::-webkit-details-marker { display: none; }
-.transaction-version summary::after { content: "⌄"; color: var(--gold); }
-.transaction-version[open] summary::after { transform: rotate(180deg); }
-.transaction-version summary time { margin-inline-start: auto; }
-.transaction-version-content { display: grid; gap: 9px; border-top: 1px solid var(--soft-edge); padding-top: 8px; }
-.detailed-recipients.compact-recipients .recipient-row { align-items: start; padding: 8px 0; flex-wrap: wrap; }
-.detailed-recipients.compact-recipients .person-actions { gap: 8px; max-width: 100%; flex-wrap: wrap; }
-.detailed-recipients .recipient-control { display: grid; justify-items: start; gap: 2px; }
+.status-sheet-label { color: var(--muted); font-size: .82rem; font-weight: 500; }
+.recipient-row:has(.recipient-message-tools) { flex-wrap: wrap; }
 .recipient-message-tools { flex: 1 0 100%; min-width: 0; }
 .recipient-message-tools summary,.status-more summary { min-height: 44px; padding: 10px 2px; color: var(--gold); }
 .recipient-message-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .recipient-message-actions .button { min-height: 44px; }
-.detailed-recipients.compact-recipients .button.badge { min-height: 44px; white-space: normal; }
-@media (min-width: 430px) { .transaction-meta { grid-template-columns: 102px minmax(0,1fr); } }
 
 #install-guide {
   width: min(410px, calc(100% - 24px)); max-height: min(640px, calc(100dvh - 24px));
