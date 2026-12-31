@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
         web=new WebView(this);setContentView(web);
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString()+" GoldpayamakNative/4");
+        s.setUserAgentString(s.getUserAgentString()+" GoldpayamakNative/5");
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSupportMultipleWindows(false);
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebChromeClient(new WebChromeClient(){
@@ -100,7 +100,22 @@ public final class MainActivity extends Activity {
                 case "smsPermissionInfo":
                     reply(id,new JSONObject().put("canOpenSettings",true)
                         .put("granted",checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED)
-                        .put("silentPrepare",true).put("requestAfterSettings",true),null);break;
+                        .put("silentPrepare",true).put("requestAfterSettings",true)
+                        .put("canRequestInitial",canRequestInitialSms()),null);break;
+                case "requestInitialSmsPermission":
+                    // Only an explicit user send gesture initiates a first permission request.
+                    if(smsSettingsId!=null)throw new IllegalStateException();
+                    if(checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED){
+                        reply(id,new JSONObject().put("granted",true),null);break;
+                    }
+                    if(!canRequestInitialSms()){
+                        reply(id,new JSONObject().put("granted",false),null);break;
+                    }
+                    smsSettingsId=id;
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("smsPermissionRequested",true).apply();
+                    try{requestPermissions(new String[]{Manifest.permission.SEND_SMS},32);}
+                    catch(Exception e){finishSmsPermission();}
+                    break;
                 case "openSmsSettings":
                     // Open settings for this package only; Android/user still governs its permissions.
                     if(p.optBoolean("requestPermission",false)){
@@ -138,19 +153,24 @@ public final class MainActivity extends Activity {
         if(checkSelfPermission(Manifest.permission.READ_PHONE_STATE)==PackageManager.PERMISSION_GRANTED)
             try{subs=getSystemService(SubscriptionManager.class).getActiveSubscriptionInfoList();}catch(Exception ignored){}
         final List<SubscriptionInfo> sims=subs==null?Collections.emptyList():subs;
-        if(sims.isEmpty()){confirmPlan(id,count,-1,"سیم‌کارت پیش‌فرض",nav);return;}
-        if(sims.size()==1){confirmPlan(id,count,sims.get(0).getSubscriptionId(),String.valueOf(sims.get(0).getDisplayName()),nav);return;}
+        if(sims.isEmpty()){issuePlan(id,count,-1,nav);return;}
+        if(sims.size()==1){issuePlan(id,count,sims.get(0).getSubscriptionId(),nav);return;}
         String[] names=new String[sims.size()];
         for(int i=0;i<names.length;i++)names[i]="سیم‌کارت "+(sims.get(i).getSimSlotIndex()+1)+" · "+sims.get(i).getDisplayName();
-        new AlertDialog.Builder(this).setTitle("سیم‌کارت ارسال").setItems(names,(d,w)->confirmPlan(id,count,sims.get(w).getSubscriptionId(),names[w],nav))
+        new AlertDialog.Builder(this).setTitle("سیم‌کارت ارسال").setItems(names,(d,w)->issuePlan(id,count,sims.get(w).getSubscriptionId(),nav))
             .setNegativeButton("انصراف",(d,w)->reply(id,null,null)).setOnCancelListener(d->reply(id,null,null)).show();
     }
-    private void confirmPlan(String id,int count,int sim,String label,int nav){
-        new AlertDialog.Builder(this).setTitle("ارسال پیامک")
-            .setMessage(count+" پیامک از "+label+" ارسال می‌شود. هزینه پیامک اپراتور محاسبه می‌شود. ادامه می‌دهید؟")
-            .setPositiveButton("ارسال",(d,w)->{if(navigation!=nav||!trusted(web.getUrl()))return;if(checkSelfPermission(Manifest.permission.SEND_SMS)!=PackageManager.PERMISSION_GRANTED){reply(id,null,"اجازه ارسال پیامک داده نشد.");return;}plannedToken=UUID.randomUUID().toString();plannedSim=sim;plannedCount=count;plannedUntil=SystemClock.elapsedRealtime()+120000;
-                try{reply(id,new JSONObject().put("token",plannedToken),null);}catch(Exception ignored){} })
-            .setNegativeButton("انصراف",(d,w)->reply(id,null,null)).setOnCancelListener(d->reply(id,null,null)).show();
+    private void issuePlan(String id,int count,int sim,int nav){
+        if(navigation!=nav||!trusted(web.getUrl()))return;
+        if(checkSelfPermission(Manifest.permission.SEND_SMS)!=PackageManager.PERMISSION_GRANTED){reply(id,null,"اجازه ارسال پیامک داده نشد.");return;}
+        // The explicit send button (and SIM selection when needed) is the confirmation.
+        plannedToken=UUID.randomUUID().toString();plannedSim=sim;plannedCount=count;plannedUntil=SystemClock.elapsedRealtime()+120000;
+        try{reply(id,new JSONObject().put("token",plannedToken),null);}catch(Exception ignored){}
+    }
+    private boolean canRequestInitialSms(){
+        if(checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED)return false;
+        return !getPreferences(MODE_PRIVATE).getBoolean("smsPermissionRequested",false)
+            ||shouldShowRequestPermissionRationale(Manifest.permission.SEND_SMS);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -176,7 +196,10 @@ public final class MainActivity extends Activity {
     }
     private void finishSmsPermission(){
         if(smsSettingsId==null)return;String id=smsSettingsId;smsSettingsId=null;
-        try{reply(id,new JSONObject().put("granted",checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED),null);}
+        boolean granted=checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED;
+        if(granted)getPreferences(MODE_PRIVATE).edit().remove("smsPermissionRequested").apply();
+        try{reply(id,new JSONObject().put("granted",granted)
+            .put("rationale",!granted&&shouldShowRequestPermissionRationale(Manifest.permission.SEND_SMS)),null);}
         catch(Exception e){reply(id,null,"بررسی مجوز پیامک ممکن نشد.");}
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){

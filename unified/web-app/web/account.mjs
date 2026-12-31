@@ -1,6 +1,6 @@
 import { keys, read, loadEntries } from './store.mjs';
 import { native } from './native.mjs';
-import { latinDigits, phoneNumber, isAppleMobile } from './messages.mjs?v=20270101-native-only';
+import { latinDigits, phoneNumber, isAppleMobile } from './messages.mjs?v=20270101-permission-first';
 const $=id=>document.getElementById(id);
 const localLogin=$('login-link')?.tagName==='FORM';
 const accountField=localLogin?'phone':'email';
@@ -663,7 +663,7 @@ async function boot() {
   $('account-label').textContent=session.user.label;
   $('account-email').textContent=accountValue(session.user);
   installAdmin(adapter);
-  await import('./app.mjs?v=20270101-native-only');
+  await import('./app.mjs?v=20270101-permission-first');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}

@@ -9,7 +9,7 @@ export const native={
   if(!port)return Promise.reject(new Error('امکانات بومی اندروید در دسترس نیست.'));
   return new Promise((resolve,reject)=>{
    const id=String(++counter);
-   const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('پاسخی از دستگاه دریافت نشد.'));},method==="openSmsSettings"?600000:120000);
+   const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('پاسخی از دستگاه دریافت نشد.'));},["openSmsSettings","requestInitialSmsPermission"].includes(method)?600000:120000);
    pending.set(id,{resolve,reject,timeout});
    port.postMessage(JSON.stringify({id,method,params}));
   });

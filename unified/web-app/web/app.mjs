@@ -541,12 +541,12 @@ function saveNativeText(count){
  save.href="#detail";delete save.dataset.previewTarget;
  save.textContent=count?"ارسال و ثبت":"مشاهدهٔ جزئیات درخواست";
  save.removeAttribute("aria-disabled");save.removeAttribute("aria-label");
- get("preview-progress-text").textContent="پیامک‌ها پس از تأیید شما از سیم‌کارت ارسال می‌شوند.";
+ get("preview-progress-text").textContent="با زدن دکمه ارسال، پیامک‌ها از سیم‌کارت ارسال می‌شوند.";
 }
 function showSmsPermissionGuide(entryId, info) {
   const supported = info?.requestAfterSettings === true;
   const intro = el("p", supported
-    ? "برای فعال‌سازی ارسال مستقیم، ابتدا اجازهٔ تنظیمات محدودشده را فقط برای نسخهٔ مورد اعتماد گلدپیامک فعال کنید. پس از بازگشت، برنامه از شما مجوز پیامک را درخواست می‌کند."
+    ? "برای فعال‌سازی ارسال مستقیم، اگر اندروید دسترسی پیامک را مسدود کرده است، اجازهٔ تنظیمات محدودشده را فقط برای نسخهٔ مورد اعتماد گلدپیامک فعال کنید. پس از بازگشت، برنامه از شما مجوز پیامک را درخواست می‌کند."
     : "برای فعال‌سازی مجوز پیامک از داخل برنامه، نسخهٔ جدید اندروید گلدپیامک را نصب کنید.", "sms-guide-intro");
   const steps = supported ? [
     ["۱. وارد تنظیمات برنامه شوید.", "روی دکمهٔ زیر بزنید تا اطلاعات همین برنامه باز شود.", []],
@@ -585,13 +585,21 @@ function showSmsPermissionGuide(entryId, info) {
 async function sendNative(entryId,versionId,indices){
  if(nativeSending||!native.available||!account||account.pending())return notify("ابتدا منتظر ذخیره اطلاعات بمانید.");
  nativeSending=true;
+ const sendRoute=route;
  let info=null;
  try{
-  // Never call the old native permission prompt without a positive permission check.
+  // First request the standard Android permission only from this explicit send action.
   try { info=await native.call("smsPermissionInfo"); } catch {}
+  if(route!==sendRoute)return;
+  if(info?.granted!==true && info?.canRequestInitial===true){
+    const result=await native.call("requestInitialSmsPermission");
+    if(route!==sendRoute)return;
+    if(result?.granted===true)info={...info,granted:true};
+    else if(result?.rationale===true){notify("مجوز پیامک فعال نشد. در صورت تمایل دوباره روی ارسال بزنید.");return;}
+  }
   if(info?.granted!==true){showSmsPermissionGuide(entryId,info);return;}
   const plan=await native.call("prepare",{count:indices.length});
-  if(!plan)return;
+  if(!plan||route!==sendRoute)return;
   const claimed=await account.nativePatch("/api/native-sms/claim",{entryId,versionId,indices});
   try{
    await native.call("enqueue",{user:account.user.id,plan:plan.token,jobs:claimed.jobs});

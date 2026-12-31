@@ -10,7 +10,7 @@
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
-The preview.4 APK keeps direct SIM sending separate from permission setup. The guide only shows the restricted-settings step; on return from settings, a Persian confirmation allows Android to request the SMS permission once. No SMS is claimed until permission is granted and the user confirms sending. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for in-app permission setup. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
+The preview.5 source requests the normal SMS permission on the first explicit send action. A system restriction warning may appear on sideloaded installs; after rejection the Persian guide offers package-specific restricted settings, not an automatic retry loop. The permission request after returning from settings still requires a user acknowledgement. Once granted, an explicit send button issues the send plan directly without a second cost confirmation; an available dual-SIM picker is retained. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for the revised permission flow. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
 
 ## Architecture
 
