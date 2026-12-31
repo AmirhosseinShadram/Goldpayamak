@@ -39,11 +39,11 @@ jobs:
           fi
           bash unified/android/build.sh
           cd unified/android/build
-          sha256sum Goldpayamak-Unified-2.0.0-preview.2.apk > SHA256SUMS
+          sha256sum Goldpayamak-Unified-2.0.0-preview.3.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Goldpayamak-Android-preview.2
+          name: Goldpayamak-Android-preview.3
           path: |
-            unified/android/build/Goldpayamak-Unified-2.0.0-preview.2.apk
+            unified/android/build/Goldpayamak-Unified-2.0.0-preview.3.apk
             unified/android/build/SHA256SUMS
           if-no-files-found: error

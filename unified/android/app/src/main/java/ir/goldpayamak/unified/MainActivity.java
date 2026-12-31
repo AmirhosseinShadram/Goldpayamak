@@ -23,8 +23,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN="https://goldpayamakbot.ir";
     private WebView web,printView;
     private WebMessagePort bridge;
-    private String contactId,permissionId;
-    private int permissionCount;
+    private String contactId;
     private String plannedToken;
     private int plannedSim,plannedCount;
     private long plannedUntil;
@@ -58,7 +57,7 @@ public final class MainActivity extends Activity {
         web.loadUrl(ORIGIN+"/");
     }
     private void closePort(){
-        plannedToken=null;contactId=null;permissionId=null;
+        plannedToken=null;contactId=null;
         if(bridge!=null){try{bridge.close();}catch(Exception ignored){}bridge=null;}
     }
     private void connect(){
@@ -81,15 +80,17 @@ public final class MainActivity extends Activity {
             switch(method){
                 case "prepare": {
                     int count=p.getInt("count");if(count<1||count>10)throw new IllegalArgumentException();
-                    if(checkSelfPermission(Manifest.permission.SEND_SMS)!=PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.READ_PHONE_STATE)!=PackageManager.PERMISSION_GRANTED){
-                        if(permissionId!=null)throw new IllegalStateException();
-                        permissionId=id;permissionCount=count;requestPermissions(new String[]{Manifest.permission.SEND_SMS,Manifest.permission.READ_PHONE_STATE},29);
-                    }else chooseSim(id,count);
+                    // Never invoke the restricted SMS runtime prompt. The user enables it in settings.
+                    plannedToken=null;
+                    if(checkSelfPermission(Manifest.permission.SEND_SMS)!=PackageManager.PERMISSION_GRANTED)
+                        reply(id,null,"اجازه ارسال پیامک داده نشد.");
+                    else chooseSim(id,count);
                     break;
                 }
                 case "smsPermissionInfo":
                     reply(id,new JSONObject().put("canOpenSettings",true)
-                        .put("granted",checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED),null);break;
+                        .put("granted",checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED)
+                        .put("silentPrepare",true),null);break;
                 case "openSmsSettings":
                     // Open settings for this package only; Android/user still governs its permissions.
                     startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",getPackageName(),null)));
@@ -114,13 +115,6 @@ public final class MainActivity extends Activity {
             }
         }catch(Exception e){reply(id,null,"عملیات دستگاه انجام نشد؛ دسترسی‌ها و سیم‌کارت را بررسی کنید.");}
     }
-    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
-        super.onRequestPermissionsResult(request,permissions,results);
-        if(request==29&&permissionId!=null){String id=permissionId;permissionId=null;
-            if(checkSelfPermission(Manifest.permission.SEND_SMS)==PackageManager.PERMISSION_GRANTED)chooseSim(id,permissionCount);
-            else reply(id,null,"اجازه ارسال پیامک داده نشد.");
-        }
-    }
     private void chooseSim(String id,int count){
         final int nav=navigation;List<SubscriptionInfo> subs=null;
         if(checkSelfPermission(Manifest.permission.READ_PHONE_STATE)==PackageManager.PERMISSION_GRANTED)
@@ -136,7 +130,7 @@ public final class MainActivity extends Activity {
     private void confirmPlan(String id,int count,int sim,String label,int nav){
         new AlertDialog.Builder(this).setTitle("ارسال پیامک")
             .setMessage(count+" پیامک از "+label+" ارسال می‌شود. هزینه پیامک اپراتور محاسبه می‌شود. ادامه می‌دهید؟")
-            .setPositiveButton("ارسال",(d,w)->{if(navigation!=nav||!trusted(web.getUrl()))return;plannedToken=UUID.randomUUID().toString();plannedSim=sim;plannedCount=count;plannedUntil=SystemClock.elapsedRealtime()+120000;
+            .setPositiveButton("ارسال",(d,w)->{if(navigation!=nav||!trusted(web.getUrl()))return;if(checkSelfPermission(Manifest.permission.SEND_SMS)!=PackageManager.PERMISSION_GRANTED){reply(id,null,"اجازه ارسال پیامک داده نشد.");return;}plannedToken=UUID.randomUUID().toString();plannedSim=sim;plannedCount=count;plannedUntil=SystemClock.elapsedRealtime()+120000;
                 try{reply(id,new JSONObject().put("token",plannedToken),null);}catch(Exception ignored){} })
             .setNegativeButton("انصراف",(d,w)->reply(id,null,null)).setOnCancelListener(d->reply(id,null,null)).show();
     }

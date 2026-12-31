@@ -10,6 +10,8 @@
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
+The next native build (preview.3) checks SMS permission without requesting it at runtime. If it is missing, the shared web app shows the settings guide before claiming any SMS. Older shells without the permission check offer the manual composer instead. If Phone permission is absent, the native shell uses the system default SIM; enable Phone in settings to select between SIMs.
+
 ## Architecture
 
 The production web app and API are deployed on the VPS with Node.js 24, SQLite, mobile-number/password accounts, Docker Compose and Caddy HTTPS. The Android app loads the exact same HTTPS site, uses the same server-side account and transaction database, and adds only native phone capabilities through an origin-restricted WebMessagePort. It does not have a separate business UI or transaction database.

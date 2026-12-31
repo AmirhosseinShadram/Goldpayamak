@@ -542,13 +542,15 @@ function saveNativeText(count){
  save.removeAttribute("aria-disabled");save.removeAttribute("aria-label");
  get("preview-progress-text").textContent="پیامک‌ها پس از تأیید شما از سیم‌کارت ارسال می‌شوند.";
 }
-function showSmsPermissionGuide() {
-  const intro = el("p", "اندروید اجازهٔ ارسال مستقیم پیامک را نداده است. در صورت اعتماد به همین نسخهٔ نصب‌شده، این مجوز را فقط برای گلدپیامک فعال کنید. هیچ پیامکی در این تلاش ارسال نشده است.", "sms-guide-intro");
+function showSmsPermissionGuide(entryId, info) {
+  const intro = el("p", info
+    ? "برای ارسال مستقیم، ابتدا مجوز پیامک را در تنظیمات گوشی فعال کنید. در صورت اعتماد به همین نسخهٔ نصب‌شده، این مجوز را فقط برای گلدپیامک فعال کنید. هیچ پیامکی در این تلاش ارسال نشده است."
+    : "این نسخهٔ اندروید نمی‌تواند مجوز پیامک را بدون نمایش هشدار بررسی کند. برای ارسال مستقیم، نسخهٔ جدید گلدپیامک را نصب کنید. هیچ پیامکی در این تلاش ارسال نشده است.", "sms-guide-intro");
   const steps = [
     ["۱. وارد تنظیمات برنامه شوید.", "در تنظیمات گوشی، برنامه‌ها (Apps) ← گلدپیامک یکپارچه را انتخاب کنید.", []],
     ["۲. اجازهٔ تنظیمات محدودشده", "اگر سه‌نقطه و گزینهٔ Allow restricted settings را می‌بینید، فقط برای همین برنامه آن را فعال کنید. اگر این گزینه وجود ندارد، به مرحلهٔ بعد بروید.", [["sms_guide_app_info.jpg", "منوی سه‌نقطه در اطلاعات برنامه"], ["sms_guide_menu.jpg", "گزینهٔ Allow restricted settings"]]],
     ["۳. مجوزها (Permissions)", "روی مجوزها بزنید و SMS را انتخاب کنید.", [["sms_guide_restricted.jpg", "محل گزینهٔ Permissions"], ["sms_guide_permissions.jpg", "گزینهٔ SMS در فهرست مجوزها"]]],
-    ["۴. مجوز ارسال پیامک", "گزینهٔ Allow را انتخاب کنید. سپس به گلدپیامک برگردید و دوباره روی ارسال بزنید.", [["sms_guide_allowed.jpg", "مجوز پیامک در حالت Allow"]]],
+    ["۴. مجوز ارسال پیامک", "گزینهٔ Allow را انتخاب کنید. سپس به گلدپیامک برگردید و دوباره روی ارسال بزنید. برای انتخاب سیم‌کارت، در صورت نیاز مجوز تلفن (Phone) را هم از تنظیمات فعال کنید.", [["sms_guide_allowed.jpg", "مجوز پیامک در حالت Allow"]]],
   ];
   const cards = steps.map(([title,description,images]) => {
     const card = el("section", "", "sms-guide-step");
@@ -571,16 +573,23 @@ function showSmsPermissionGuide() {
     try { await native.call("openSmsSettings"); }
     catch { notify("تنظیمات گوشی ← برنامه‌ها ← گلدپیامک را باز کنید."); }
   });
-  settings.hidden = true;
-  openDialog("راهنمای فعال کردن پیامک", [intro, ...cards], [settings, closeButton("بستن")], "sms-permission-guide");
-  // The initial preview APK lacks this command; its manual instructions still work.
-  native.call("smsPermissionInfo").then(info => { if(info?.canOpenSettings) settings.hidden = false; }).catch(() => {});
+  settings.hidden = !info?.canOpenSettings;
+  const fallback = button("ارسال از برنامه پیامک", "text", () => {
+    dialog.close();
+    if(route.page!=="detail" || route.id!==entryId)go("detail",{id:entryId});
+    notify("برای هر گیرنده، روی «باز کردن پیامک» بزنید و ارسال را در برنامه پیامک گوشی تأیید کنید.");
+  });
+  openDialog("راهنمای فعال کردن پیامک", [intro, ...cards], [settings, fallback, closeButton("بستن")], "sms-permission-guide");
 }
 
 async function sendNative(entryId,versionId,indices){
  if(nativeSending||!native.available||!account||account.pending())return notify("ابتدا منتظر ذخیره اطلاعات بمانید.");
  nativeSending=true;
+ let info=null;
  try{
+  // Never call the old native permission prompt without a positive permission check.
+  try { info=await native.call("smsPermissionInfo"); } catch {}
+  if(info?.granted!==true){showSmsPermissionGuide(entryId,info);return;}
   const plan=await native.call("prepare",{count:indices.length});
   if(!plan)return;
   const claimed=await account.nativePatch("/api/native-sms/claim",{entryId,versionId,indices});
@@ -592,7 +601,7 @@ async function sendNative(entryId,versionId,indices){
    notify("وضعیت صف نامشخص است. قبل از تلاش مجدد، وضعیت پیامک را بررسی کنید. "+error.message);
   }
  }catch(error){
-  if(error.message==="اجازه ارسال پیامک داده نشد.")showSmsPermissionGuide();
+  if(error.message==="اجازه ارسال پیامک داده نشد.")showSmsPermissionGuide(entryId,info);
   else notify(error.message);
  }
  finally{nativeSending=false;if(route.page==="preview")renderPreview();if(route.page==="detail")renderDetail();}
