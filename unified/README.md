@@ -5,7 +5,8 @@
 - Live web: https://goldpayamakbot.ir
 - Web/PWA and shared API source: [web-app](web-app/)
 - Lightweight Android WebView shell: [android](android/)
-- Current test APK: [Goldpayamak-Unified-2.0.0-preview.1.apk](releases/Goldpayamak-Unified-2.0.0-preview.1.apk)
+- Current test APK: [Goldpayamak-Unified-2.0.0-preview.2.apk](releases/Goldpayamak-Unified-2.0.0-preview.2.apk)
+- Previous signed test APK: [preview.1](releases/Goldpayamak-Unified-2.0.0-preview.1.apk) (different certificate; cannot be upgraded in place to preview.2)
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
@@ -43,7 +44,7 @@ export ANDROID_HOME=/path/to/android-sdk
 bash build.sh
 ```
 
-The script verifies the APK signature. For a reproducible update of an installed APK, use the same signing certificate; the fallback preview key is local to the build directory and a newly generated key is not interchangeable. For production, securely supply GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD. Do not commit the key or credentials. The existing checked-in preview.1 APK is not rebuilt by ordinary web deployments or web CI. The source version preview.2 adds a package-specific settings shortcut for the SMS permission guide. The guide itself also works in preview.1 using manual settings steps. The Android Preview workflow creates a test APK artifact only when native files change, or by manual dispatch. Without the original signing key, a fresh test artifact cannot update an installed preview APK; clear any pending SMS queue and verify synchronized data before replacing it.
+The script verifies the APK signature. For a reproducible update of an installed APK, use the same signing certificate; the fallback preview key is local to the build directory and a newly generated key is not interchangeable. For production, securely supply GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD. Do not commit the key or credentials. Checked-in APKs are not rebuilt by ordinary web deployments or web CI. Preview.2 adds a package-specific settings shortcut for the SMS permission guide. The guide itself also works in preview.1 using manual settings steps. The Android Preview workflow creates a test APK artifact only when native files change, or by manual dispatch. Without the original signing key, a fresh test artifact cannot update an installed preview APK; clear any pending SMS queue and verify synchronized data before replacing it.
 
 ## Legacy Android
 
