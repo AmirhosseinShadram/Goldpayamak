@@ -1,0 +1,34 @@
+name: Unified checks
+on:
+  push:
+    branches: [main, 'ccr-**']
+  pull_request:
+    branches: [main, 'ccr-**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-and-vps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Web application and shared API tests
+        working-directory: unified/web-app
+        run: npm test
+      - name: VPS build and integration tests
+        working-directory: unified
+        run: |
+          node selfhost/build.mjs
+          node selfhost/test.mjs
+      - name: Check shell scripts and existing Android preview APK
+        working-directory: unified
+        run: |
+          bash -n android/build.sh
+          bash -n selfhost/deploy.sh
+          cd releases
+          sha256sum -c SHA256SUMS

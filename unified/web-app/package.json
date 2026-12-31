@@ -1,9 +1,10 @@
 {
-  "name": "sites-worker-esm-starter",
+  "name": "goldpayamak-unified",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
-    "validate": "node scripts/validate-artifact.mjs"
+    "validate": "node scripts/validate-artifact.mjs",
+    "test": "npm run build && npm run validate && node tests/dom-contract.mjs && node tests/transfer-sms.mjs && node tests/report-pagination.mjs && node tests/accounts.mjs && node tests/about-support.mjs"
   }
 }

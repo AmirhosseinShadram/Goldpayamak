@@ -1,52 +1,31 @@
-# گلدپیامک (Goldpayamak)
+# گلدپیامک یکپارچه | Goldpayamak
 
-اپ اندروید برای ثبت درخواست و ارسال مستقیم پیامک از سیم‌کارت خود گوشی، بدون پنل و API.
+**تنها مسیر فعال توسعه:** یک وب‌اپلیکیشن، یک حساب و یک دیتابیس مرکزی برای اندروید، آیفون و وب.
 
-## آخرین نسخهٔ اندروید · ۱.۱۰.۴۷
+## استفاده
+- [وب‌اپلیکیشن گلدپیامک](https://goldpayamakbot.ir): قابل نصب به‌صورت PWA در آیفون و اندروید و قابل استفاده در مرورگر.
+- [APK یکپارچهٔ اندروید (2.0.0-preview.1)](unified/releases/Goldpayamak-Unified-2.0.0-preview.1.apk): پوستهٔ سبک نسخهٔ وب با ارسال مستقیم پیامک از سیم‌کارت، پس از اجازه و تأیید کاربر. این فایل **پیش‌نمایش آزمایشی** است، نه انتشار نهایی.
+- [توضیحات معماری و ساخت](unified/README.md) و [چک‌سام APK](unified/releases/SHA256SUMS).
 
-[دانلود فایل نصب Goldpayamak-1.10.47.apk](https://github.com/AmirhosseinShadram/Goldpayamak/releases/download/v1.10.47/Goldpayamak-1.10.47.apk) · [صفحهٔ انتشار ۱.۱۰.۴۷](https://github.com/AmirhosseinShadram/Goldpayamak/releases/tag/v1.10.47)
+رابط، ثبت حواله و طلایی، مخاطبین، گزارش‌ها و حساب‌ها فقط در `unified/web-app` توسعه می‌یابند. برنامهٔ اندروید در `unified/android` همان سایت HTTPS را نمایش می‌دهد و فقط قابلیت‌های بومی لازم را فراهم می‌کند؛ برای تغییرات رابط یا API نیازی به ساخت APK جدید نیست.
 
-شمارهٔ ساخت فایل نصب `67` است. کد منبع موجود در این شاخه و آرشیو سورس خودکار گیت‌هاب برای این انتشار، مربوط به نسخهٔ ۱.۱۰.۲۶ است.
-
-## ساخت از سورس
-
-- `core/` منطق خالص (ساخت متن حلقه‌ای پیام‌ها، قیمت، تاریخ شمسی) + تست واحد: `./gradlew :core:test`
-- `app/` اپ اندروید (Compose + Room). ساخت APK: `./gradlew :app:assembleRelease`
-- `app/signing.jks` کلید امضای ثابت (رمز: `android`). عمداً در مخزن است تا هر نسخهٔ جدید روی نسخهٔ قبلی نصب شود و داده‌های محلی کاربر پاک نشود.
-
-## فعال‌سازی با کد یک‌بارمصرف
-
-هر کاربر یک کد ۱۲ رقمی می‌گیرد که شما می‌سازید. اپ بار اول کد را روی سرور اعتبارسنجی می‌کند؛ کد همان لحظه مصرف می‌شود و تا حذف برنامه دیگر کدی خواسته نمی‌شود.
-
-**سرور** (`server/`، بدون وابستگی، Node 22.5+ یا Docker):
-```
-cd server
-ADMIN_KEY=یک-کلید-طولانی-و-محرمانه PORT=8080 node server.js
-```
-- پنل ادمین: `http://آدرس-سرور:8080/admin` (ساخت کد، برچسب برای هر کاربر، ابطال، وضعیت مصرف)
-- پشت HTTPS (مثلاً Caddy/nginx) بگذارید و `ADMIN_KEY` را فاش نکنید.
-- فایل `codes.db` (یا `DB_PATH`) را پشتیبان بگیرید.
-
-**ساخت APK با آدرس سرور:**
-```
-./gradlew :app:assembleRelease -PactivationUrl=https://your-server
-```
-
-## فعال‌سازی آفلاین
-
-این نوع APK با کلید عمومی صدور لایسنس ساخته می‌شود. کلید خصوصی را در یک مسیر خارج از مخزن بسازید و یک نسخهٔ پشتیبان امن از آن نگه دارید. برای به‌روزرسانی برنامه از همان کلید عمومی استفاده کنید تا لایسنس‌های قبلی معتبر بمانند.
-
+## استقرار روی VPS
+مسیر فعال استقرار: [unified/selfhost](unified/selfhost/README.md) (Node 24، SQLite و Docker Compose).
+برای نصب موجود:
 ```bash
-umask 077
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -aes-256-cbc -out ../goldpayamak-license-private.pem
-openssl pkey -in ../goldpayamak-license-private.pem -pubout -outform DER | openssl base64 -A > ../goldpayamak-license-public.b64
-./gradlew :app:assembleRelease -PlicensePublicKey="$(cat ../goldpayamak-license-public.b64)"
+cd /opt/Goldpayamak
+bash unified/selfhost/deploy.sh
 ```
+این اسکریپت نسخهٔ شاخهٔ فعال را دریافت می‌کند، بکاپ می‌گیرد و سرویس را به‌روزرسانی می‌کند.
 
-پس از دریافت کد درخواست مشتری و تأیید پرداخت، کد فعال‌سازی را روی کامپیوتر خودتان بسازید:
-
+## توسعه و آزمون
 ```bash
-bash tools/issue-license.sh ../goldpayamak-license-private.pem 'REQUEST_CODE'
+cd unified/web-app
+npm test
+cd ..
+node selfhost/build.mjs
+node selfhost/test.mjs
 ```
 
-کاربر خروجی را در فیلد کد فعال‌سازی وارد می‌کند. کد برای همان شناسهٔ بسته و دستگاه معتبر است. برای تست کنار نسخهٔ موجود، به دستور بیلد `-PredesignPreview=true` اضافه کنید و با کد درخواست همان نسخه لایسنس صادر کنید. کلید عمومی مربوط به همین لایسنس‌هاست و با کلید امضای APK فرق دارد. لایسنس آفلاین دائمی است و ابطال از راه دور ندارد.
+## نسخهٔ مستقل قدیمی
+توسعهٔ Android 1.x متوقف شده است. سورس قبلی و روش ساخت آن در [شاخهٔ آرشیو legacy-android-1.x](https://github.com/AmirhosseinShadram/Goldpayamak/tree/legacy-android-1.x) نگهداری می‌شوند؛ انتشارهای تاریخی حذف نشده‌اند. نسخهٔ 1.10.47 دیتابیس محلی جداگانه دارد و با نسخهٔ یکپارچه خودکار همگام نمی‌شود. در صورت وجود داده، قبل از حذف آن از داده‌ها خروجی بگیرید. سورس آرشیوی و فایل نصب منتشرشده لزوماً نسخهٔ یکسانی ندارند.

@@ -1,37 +1,39 @@
-# Goldpayamak Unified — 2.0.0-preview.1
+# Goldpayamak Unified — active product
 
-یک حساب، یک رابط و یک دیتابیس برای Android / iPhone / Web.
+یک حساب، یک رابط و یک دیتابیس مرکزی برای Android / iPhone / Web.
 
 - Live web: https://goldpayamakbot.ir
-- Web and Worker source: [web-app](web-app/)
-- Android source: [android](android/)
-- Test APK: [Goldpayamak-Unified-2.0.0-preview.1.apk](releases/Goldpayamak-Unified-2.0.0-preview.1.apk)
+- Web/PWA and shared API source: [web-app](web-app/)
+- Lightweight Android WebView shell: [android](android/)
+- Current test APK: [Goldpayamak-Unified-2.0.0-preview.1.apk](releases/Goldpayamak-Unified-2.0.0-preview.1.apk)
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
+- Active hosting: [Independent VPS](selfhost/README.md)
 
 ## Architecture
 
-The Android app is a native WebView shell for the production HTTPS site. It uses the **same** Sites-authenticated account and D1 rows, not an independent transaction database. No site token, administrator password, production data, or private signing key is included. Native features run through a WebMessagePort restricted to the exact production origin. The browser does not have this bridge.
+The production web app and API are deployed on the VPS with Node.js 24, SQLite, mobile-number/password accounts, Docker Compose and Caddy HTTPS. The Android app loads the exact same HTTPS site, uses the same server-side account and transaction database, and adds only native phone capabilities through an origin-restricted WebMessagePort. It does not have a separate business UI or transaction database.
 
-- Transfer and gold records, corrections/cancellations, account roles, permitted names, isolated histories, contacts and reports all use the existing platform.
-- Android sends explicitly approved messages via the device SIM; supports SIM selection, multipart messages, a foreground queue, Android contact picker, and Android print/PDF.
-- Each SMS is claimed from the saved account record on the server before the device sends. Server CAS prevents duplicate claims; event callbacks are scoped to the account and attempt. Results are stored on-device until the app is open and authenticated, then synchronized to the existing record. Carrier delivery receipts may be absent.
-- A web browser opens the system SMS composer and allows truthful manual delivery/reply registration. Native delivery reports can be manually overridden; old callbacks cannot overwrite that override.
-- The existing Android 1.10.47 stays installed because the preview has a different application ID. No automatic import of the older application's private Room database is attempted. Do not uninstall the old app until its data has been exported/migrated.
-- Account sign-in and new records currently require internet. A confirmed queue can continue sending while connectivity is interrupted; results sync after the app is reopened online. Offline activation licenses from the old APK are intentionally not used for centralized accounts. The preview does not guarantee offline record creation.
-- Real phone/SIM testing and hosted sign-in on Android WebView remain required before production use. The preview APK uses a new test signing certificate, not the old production certificate.
+- Transfer and gold records, corrections/cancellations, account roles, allowed names, isolated histories, contacts and reports are developed once in the shared web app.
+- A browser/PWA opens the system SMS composer for user-confirmed sending. It cannot send directly from the SIM or receive native delivery callbacks.
+- The Android shell can send explicitly approved messages via the device SIM, select a SIM, handle multipart messages and a foreground queue, pick contacts, and print/PDF.
+- Each native SMS is claimed from a saved account record on the server before sending. Server CAS prevents duplicate claims; events are scoped to the account and attempt. Results sync when the app is online and authenticated. Carrier delivery receipts may be absent.
+- Account sign-in and new records require internet. A confirmed native queue can continue while connectivity is interrupted; results sync later. Manual status overrides are supported without allowing old callbacks to overwrite them.
+- Web and server changes take effect in the existing Android shell when the new server content is loaded. A new APK is needed only for changes to native Android functionality, signing, or the trusted HTTPS origin.
+- The current APK is a preview using a test certificate and application ID `ir.goldpayamak.unified`. Real phone/SIM, permission, and sign-in testing are required before production distribution. A stable private signing key must be retained for future APK updates.
 
-## Build web
+## Web and server development
 
-Node.js 22+ (tests use node:sqlite).
+Use Node.js 24 (tests use node:sqlite).
 ```sh
 cd web-app
-npm run build
-npm run validate
-node tests/accounts.mjs
+npm test
+cd ..
+node selfhost/build.mjs
+node selfhost/test.mjs
 ```
-The Worker artifact is dist/server/index.js. The supplied hosting manifest is a template: configure your own Sites project ID; keep the D1 DB binding and the existing database when redeploying the production site. For Sites, the server uses the trusted platform identity headers and GP_OWNER_EMAIL runtime setting. For an independent host, implement a real authenticated reverse proxy/session provider that strips untrusted identity headers and injects verified user IDs (never expose the Worker directly to arbitrary identity headers), and migrate account IDs/data with an explicit backup and restore. Use the drizzle migration for a new empty D1 database only.
+The shared API code in `web-app/worker` is reused by the VPS build. The Sites Worker artifact can still be built for compatibility, but the active production deployment is the independent VPS. See [selfhost/README.md](selfhost/README.md) for deployment, authentication, backup and migration instructions. Do not expose the standalone Worker to untrusted identity headers or commit credentials or database exports.
 
-## Build Android
+## Build Android (native changes only)
 
 Install JDK 17+ and Android SDK platform 35 + build-tools 35.0.0, then:
 ```sh
@@ -40,7 +42,9 @@ export JAVA_HOME=/path/to/jdk
 export ANDROID_HOME=/path/to/android-sdk
 bash build.sh
 ```
-The script builds and verifies a separately installable test APK. To sign for production, set GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD securely. Do not commit those values or the private key. The current APK is installed alongside the old app as ir.goldpayamak.unified. For moving hosting, change the trusted origin in MainActivity.java and rebuild.
 
-## Independent VPS
-See [selfhost/README.md](selfhost/README.md) for the independent Node/SQLite login and database, migration, Docker Compose and Caddy HTTPS. The previous Sites deployment is not required after the domain is moved. Do not commit database exports or credentials.
+The script verifies the APK signature. For a reproducible update of an installed APK, use the same signing certificate; the fallback preview key is local to the build directory and a newly generated key is not interchangeable. For production, securely supply GP_KEYSTORE, GP_KEY_ALIAS and GP_STORE_PASSWORD. Do not commit the key or credentials. The existing checked-in APK is not rebuilt by ordinary web deployments or web CI.
+
+## Legacy Android
+
+The standalone Android 1.x application is out of active development; its source is preserved in the [legacy archive branch](https://github.com/AmirhosseinShadram/Goldpayamak/tree/legacy-android-1.x). Historical releases remain available. No automatic import of its private Room database or activation licenses is attempted. Export any historical data before uninstalling it.
