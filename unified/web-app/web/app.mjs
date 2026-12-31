@@ -447,7 +447,7 @@ function previewCard(index, all) {
   const status = self
     ? (draft.saved ? "فقط ثبت شد" : "فقط ثبت می‌شود")
     : statusLabel(message);
-  const tone = self || message.status !== "delivered" ? "neutral" : "";
+  const tone = self ? "neutral" : deliveryTone(message);
   head.append(identity, el("span", status, "badge " + tone));
   const body = el("p", message.body, "preview-body");
   const actions = el("div", "", "actions");
@@ -749,14 +749,16 @@ function partyLabel(entry, index) {
 }
 
 function deliveryTone(message) {
-  return message.status === "delivered" ? "confirmed" :
-    message.status === "failed" ? "cancelled" : message.status === "sent" || message.status === "opened" ? "pending-status" : "neutral";
+  return ["sent", "delivered"].includes(message.status) ? "confirmed" :
+    message.status === "failed" ? "cancelled" : message.status === "opened" ? "pending-status" : "neutral";
 }
 
 function statusDialog(entry, version, index) {
   const message = version.messages[index];
   const initialStatus = message.status ?? null;
-  let status = initialStatus;
+  // A delivered message counts as sent in the three-option UI, without changing stored delivery information.
+  const initialChoice = initialStatus === "delivered" ? "sent" : initialStatus;
+  let status = initialChoice;
   const identity = el("div", "", "status-sheet-identity");
   identity.append(el("strong", message.name), displayPhone(message.phone));
   const explanation = el("p", native.available ? "وضعیت سیم‌کارت خودکار ثبت می‌شود. فقط در صورت نیاز دستی تغییر دهید." : "وضعیتی را که در برنامه پیامک دیده‌اید انتخاب کنید.", "muted status-sheet-note");
@@ -770,7 +772,7 @@ function statusDialog(entry, version, index) {
   error.hidden = true;
   const save = button("ذخیره وضعیت", "primary", () => {
     const update = {};
-    if (status !== initialStatus) {
+    if (status !== initialChoice) {
       if(["queued","sending"].includes(initialStatus)&&!confirm("پیامک ممکن است هنوز از سیم‌کارت ارسال شود. تغییر دستی وضعیت، صف دستگاه را متوقف نمی‌کند. ادامه می‌دهید؟"))return;
       update.status = status;
     }
@@ -786,17 +788,13 @@ function statusDialog(entry, version, index) {
   });
   const refresh = () => {
     for (const choice of delivery.querySelectorAll("[data-choice]")) choice.setAttribute("aria-pressed", String(choice.dataset.choice === (status ?? "")));
-    save.disabled = status === initialStatus;
+    save.disabled = status === initialChoice;
     error.hidden = true;
   };
   const deliveryOptions = [
-    ["ارسال شد", "sent", "pending-status", "✓"],
-    ["تحویل شد", "delivered", "confirmed", "✓✓"],
+    ["ارسال شد", "sent", "confirmed", "✓"],
     ["ارسال ناموفق", "failed", "cancelled", "×"],
-  ];
-  const otherOptions = [
-    ["ارسال تأیید نشده", "opened", "pending-status", "◷"],
-    ["بازنشانی به آمادهٔ ارسال", null, "neutral", "○"],
+    ["آماده ارسال", null, "neutral", "○"],
   ];
   const createChoice = ([label, value, tone, symbol]) => {
     const choice = button("", "sheet-choice " + tone, () => { status = value; refresh(); });
@@ -807,13 +805,6 @@ function statusDialog(entry, version, index) {
     return choice;
   };
   delivery.append(...deliveryOptions.map(createChoice));
-  const currentExtra = otherOptions.find(option => option[1] === initialStatus);
-  if (currentExtra) delivery.append(createChoice(currentExtra));
-  const more = el("details", "", "status-more");
-  const extras = el("div", "", "status-choices");
-  extras.append(...otherOptions.filter(option => option !== currentExtra).map(createChoice));
-  more.append(el("summary", "گزینه‌های بیشتر"),extras);
-  delivery.append(more);
   refresh();
   openDialog("وضعیت ارسال " + partyLabel(entry, index), [identity, current, explanation, delivery, error], [save, closeButton("انصراف")], "status-sheet");
 }
@@ -838,7 +829,7 @@ function personRows(entry, version, readOnly = false) {
         actions.append(link);
       }
       const label = ({ delivered: "تحویل شد", sent: "ارسال شد", opened: "ارسال نامشخص", queued:"در صف ارسال",sending:"در حال ارسال", failed: "ارسال ناموفق" })[message.status] ?? "آمادهٔ ارسال";
-      const tone = message.status === "delivered" ? "pending-status" : deliveryTone(message);
+      const tone = deliveryTone(message);
       const status = button(label, "badge status-control " + tone, () => statusDialog(entry, version, index));
       status.title = statusLabel(message) + " — تغییر وضعیت ارسال";
       status.setAttribute("aria-label", "تغییر وضعیت ارسال " + partyLabel(entry, index) + "، " + message.name + "، " + statusLabel(message));

@@ -22,3 +22,10 @@ assert.match(app,/messageLink\(message, \(\) => openSavedMessage\(entry, version
 assert.doesNotMatch(app,/recipient-message-tools/,'both modes must use inline composer rather than a separate row');
 assert.match(app,/const cols = \["نام", "شماره", "وضعیت ارسال"\]/,'PDF must only include delivery status');
 console.log('PASS: transfer and gold open SMS inline; obsolete response controls and PDF column removed.');
+
+const statusDialog=app.slice(app.indexOf('function statusDialog('),app.indexOf('function personRows('));
+assert.doesNotMatch(statusDialog,/گزینه‌های بیشتر|otherOptions|status-more|\["تحویل شد"/,'only the three manual statuses may be selected');
+const css=read('style.css');
+assert.match(css,/\.compact-recipients \.status-control\.confirmed \{ color: var\(--success\); background: var\(--success-soft\); \}/,'sent must have green status chip');
+assert.match(css,/\.sheet-choice\.button\.confirmed \{ --choice-color: var\(--success\)/,'sent choice must use green');
+console.log('PASS: three manual statuses only and consistent success color.');

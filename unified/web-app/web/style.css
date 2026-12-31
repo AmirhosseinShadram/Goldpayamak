@@ -6,6 +6,7 @@
   --ink: #23221c; --muted: #545346; --edge: #83806d; --soft-edge: #dcdacb;
   --gold: #795b0b; --on-gold: #fffaf0; --gold-soft: #f3eacc; --on-soft: #3c2d0b;
   --dialog: #f0ebdc; --danger: #a63c30; --danger-soft: #f5ded7;
+  --success: #23603b; --success-soft: #e0eee2;
   --header: 64px; --nav: 72px;
   font: 16px/1.5 system-ui, sans-serif;
   background: var(--bg); color: var(--ink);
@@ -16,6 +17,7 @@
   --ink: #f1eee5; --muted: #cec8b9; --edge: #938b78; --soft-edge: #484439;
   --gold: #e9bd68; --on-gold: #322204; --gold-soft: #4a3917; --on-soft: #ffe2a6;
   --dialog: #302c23; --danger: #f0a99f; --danger-soft: #3b2b27;
+  --success: #a4d6b3; --success-soft: #28332a;
 }
 :root[data-size="small"] { font-size: 15px; }
 :root[data-size="large"] { font-size: 18px; }
@@ -289,8 +291,7 @@ input[type="tel"] { font-size: 1.06rem; }
 .recipient-row .badge { display: inline-flex; align-items: center; }
 .recipient-row .status-control { background: var(--gold-soft); color: var(--on-soft); border: 1px solid transparent; }
 .recipient-row .status-control.neutral { background: var(--welcome); color: var(--muted); }
-.badge.confirmed { background: #e0eee2; color: #23603b; }
-:root[data-theme="dark"] .badge.confirmed { background: #28332a; color: #a4d6b3; }
+.badge.confirmed { background: var(--success-soft); color: var(--success); }
 .muted { color: var(--muted); }
 @media (max-width: 350px) {
   .recipient-row .person-actions { flex-wrap: wrap; }
@@ -342,7 +343,6 @@ input[type="tel"] { font-size: 1.06rem; }
 #save[aria-disabled="true"] { opacity: .65; cursor: default; }
 
 .status-sheet-label { color: var(--muted); font-size: .82rem; font-weight: 500; }
-.status-more summary { min-height: 44px; padding: 10px 2px; color: var(--gold); }
 #detail .compact-recipients .recipient-row + .recipient-row { padding-block-start: 10px; margin-block-start: 6px; border-top: 1px solid var(--soft-edge); }
 
 #install-guide {
@@ -380,6 +380,7 @@ input[type="tel"] { font-size: 1.06rem; }
 .compact-recipients .recipient-row:has(.sms-open-control) { flex-wrap: wrap; }
 .compact-recipients .recipient-row:has(.sms-open-control) .person-actions { max-width: 100%; }
 .compact-recipients .sms-open-control { border: 1px solid var(--gold); color: var(--gold); background: transparent; white-space: nowrap; }
+.compact-recipients .status-control.confirmed { color: var(--success); background: var(--success-soft); }
 .compact-recipients .status-control.cancelled { color: var(--danger); background: var(--danger-soft); }
 .compact-recipients .status-control.neutral { color: var(--muted); background: var(--welcome); }
 .compact-recipients .status-control.pending-status { color: var(--on-soft); background: var(--gold-soft); }
@@ -397,21 +398,17 @@ dialog.status-sheet #dialog-body { display: grid; gap: 8px; min-height: 0; overf
 .sheet-label { font-size: .9rem; font-weight: 600; margin: 5px 0 0; }
 .status-choices { display: grid; gap: 5px; }
 .sheet-choice.button { border: 1px solid var(--soft-edge); background: var(--surface); border-radius: 10px; min-height: 44px; font-size: .875rem; color: var(--ink); padding: 5px 10px; gap: 8px; }
-.sheet-choice.button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
+.sheet-choice.button.confirmed { --choice-color: var(--success); --choice-bg: var(--success-soft); color: var(--success); }
+.sheet-choice.button.cancelled { --choice-color: var(--danger); --choice-bg: var(--danger-soft); color: var(--danger); }
+.sheet-choice.button.neutral { --choice-color: var(--muted); --choice-bg: var(--welcome); color: var(--muted); }
+.sheet-choice.button[aria-pressed="true"] { border-color: var(--choice-color, var(--gold)); background: var(--choice-bg, var(--gold-soft)); }
 .status-choices .sheet-choice { justify-content: start; text-align: start; }
 .choice-symbol { min-width: 24px; text-align: center; font-size: 1.05rem; color: var(--muted); }
-.sheet-choice.confirmed .choice-symbol { color: #23603b; }
-:root[data-theme="dark"] .sheet-choice.confirmed .choice-symbol { color: #a4d6b3; }
-.sheet-choice.cancelled .choice-symbol { color: var(--danger); }
-.sheet-choice.pending-status .choice-symbol { color: var(--gold); }
+.sheet-choice .choice-symbol { color: var(--choice-color, var(--muted)); }
 .choice-indicator { margin-inline-start: auto; width: 17px; height: 17px; border: 1px solid var(--edge); border-radius: 50%; flex-shrink: 0; }
-.sheet-choice[aria-pressed="true"] .choice-indicator { border: 5px solid var(--gold); background: var(--surface); }
+.sheet-choice[aria-pressed="true"] .choice-indicator { border: 5px solid var(--choice-color, var(--gold)); background: var(--surface); }
 .status-sheet #dialog-actions { flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; border-top: 1px solid var(--soft-edge); padding-top: 10px; margin-top: 0; }
 .status-sheet #dialog-actions .primary { min-height: 46px; }
-.sheet-choice.button.confirmed { color: #23603b; }
-:root[data-theme="dark"] .sheet-choice.button.confirmed { color: #a4d6b3; }
-.sheet-choice.button.cancelled { color: var(--danger); }
-.sheet-choice.button.pending-status { color: var(--gold); }
 
 /* Account login and account management, using existing Goldpayamak palette. */
 .login-page { min-height: 100dvh; display: grid; align-items: center; padding: 24px; background: var(--bg); }
