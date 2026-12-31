@@ -328,13 +328,12 @@ input[type="tel"] { font-size: 1.06rem; }
 .preview-card .actions .button { color: var(--gold); min-height: 40px; padding-inline: 9px; }
 #preview { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 #preview-footer { background: var(--bar); border-top: 1px solid var(--soft-edge); }
-#preview:has(#sms-number-only:not([hidden])) { padding-bottom: calc(162px + env(safe-area-inset-bottom)); }
-#preview-footer #sms-number-only { min-height: 44px; }
 #save[aria-disabled="true"] { opacity: .65; cursor: default; }
 
 .entry-card.transaction-card { padding: 13px 14px; }
 .transaction-summary { display: grid; min-width: 0; gap: 8px; }
 .transaction-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.transaction-heading-text { display: grid; min-width: 0; gap: 3px; overflow-wrap: anywhere; }
 .transaction-heading strong { font-size: 1.02rem; }
 .transaction-heading time,.transaction-version summary time { font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .transaction-amount { font-size: 1.06rem; font-weight: 700; color: var(--gold); overflow-wrap: anywhere; }
@@ -355,6 +354,10 @@ input[type="tel"] { font-size: 1.06rem; }
 .detailed-recipients.compact-recipients .recipient-row { align-items: start; padding: 8px 0; flex-wrap: wrap; }
 .detailed-recipients.compact-recipients .person-actions { gap: 8px; max-width: 100%; flex-wrap: wrap; }
 .detailed-recipients .recipient-control { display: grid; justify-items: start; gap: 2px; }
+.recipient-message-tools { flex: 1 0 100%; min-width: 0; }
+.recipient-message-tools summary,.status-more summary { min-height: 44px; padding: 10px 2px; color: var(--gold); }
+.recipient-message-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.recipient-message-actions .button { min-height: 44px; }
 .detailed-recipients.compact-recipients .button.badge { min-height: 44px; white-space: normal; }
 @media (min-width: 430px) { .transaction-meta { grid-template-columns: 102px minmax(0,1fr); } }
 
@@ -404,9 +407,10 @@ dialog.status-sheet #dialog-body { display: grid; gap: 8px; min-height: 0; overf
 .status-sheet-identity strong { overflow-wrap: anywhere; }
 .status-sheet-identity .phone-number { color: var(--muted); font-size: .9rem; }
 .status-sheet-note { font-size: .8rem; line-height: 1.6; }
+.status-sheet-current { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .sheet-label { font-size: .9rem; font-weight: 600; margin: 5px 0 0; }
 .status-choices { display: grid; gap: 5px; }
-.sheet-choice.button { border: 1px solid var(--soft-edge); background: var(--surface); border-radius: 10px; min-height: 42px; font-size: .875rem; color: var(--ink); padding: 5px 10px; gap: 8px; }
+.sheet-choice.button { border: 1px solid var(--soft-edge); background: var(--surface); border-radius: 10px; min-height: 44px; font-size: .875rem; color: var(--ink); padding: 5px 10px; gap: 8px; }
 .sheet-choice.button[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-soft); }
 .status-choices .sheet-choice { justify-content: start; text-align: start; }
 .choice-symbol { min-width: 24px; text-align: center; font-size: 1.05rem; color: var(--muted); }

@@ -493,8 +493,6 @@ function renderPreview() {
   get("messages").replaceChildren(...visible.map((index) => previewCard(index, draft.showAll)));
   if (!appleMobile && !tabs.hidden) tabs.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   const target = nextPreviewRecipient();
-  const numberOnly = get("sms-number-only");
-  numberOnly.hidden = true;
   if(native.available){
     const candidates=recipients.filter(i=>!draft.messages[i].status);
     saveNativeText(candidates.length);
@@ -504,7 +502,7 @@ function renderPreview() {
   save.removeAttribute("aria-disabled");
   if (appleMobile) {
     document.querySelector(".preview-instruction").textContent =
-      "اگر متن در Messages وارد نشد، از «کپی متن» و «باز کردن فقط با شماره» استفاده کنید.";
+      "اگر متن در Messages وارد نشد، از «کپی متن» استفاده کنید و آن را در پیام بچسبانید.";
   }
   if (draft.saved && account?.pending()) {
     save.textContent = account.syncFailed() ? "ثبت کامل نشده است" : "در حال ذخیرهٔ درخواست…";
@@ -521,12 +519,6 @@ function renderPreview() {
     save.href = !draft.saved && account ? "#preview" : smsUrl(message.phone, message.body, navigator);
     save.dataset.previewTarget = String(target);
     save.setAttribute("aria-label", save.textContent + " برای " + message.name);
-    if (appleMobile && draft.saved) {
-      numberOnly.href = smsUrl(message.phone, message.body, navigator, { includeBody: false });
-      numberOnly.dataset.previewTarget = String(target);
-      numberOnly.setAttribute("aria-label","باز کردن فقط با شماره برای " + message.name);
-      numberOnly.hidden = false;
-    }
   } else {
     save.textContent = "مشاهدهٔ جزئیات درخواست";
     save.href = "#detail";
@@ -679,8 +671,20 @@ function transactionSummary(entry) {
   const amount = typeof request?.amount === "string"
     ? (entry.mode === "transfer" && request.unit === "grams" ? weight : currency)(request.amount) : "";
   const heading = el("span", "", "transaction-heading");
+  const headingText = el("span", "", "transaction-heading-text");
+  const parties = entry.mode === "transfer"
+    ? (Array.isArray(request?.parties) && request.parties.length ? request.parties : version.messages.filter(message => message.phone))
+    : [];
+  const names = parties.flatMap((party,index) => {
+    const name = typeof party?.name === "string" ? party.name.trim() : "";
+    return name ? ["طرف " + localDigits(index ? index + 2 : 1) + ": " + name] : [];
+  });
+  if (names.length) {
+    const rest = names.length > 2 ? " و " + localDigits(names.length - 2) + " طرف دیگر" : "";
+    headingText.append(el("span", title, "transaction-label"),el("strong",names.slice(0, 2).join(" · ")+rest));
+  } else headingText.append(el("strong", title));
   const time = el("time", dateLabel(entry.at));time.dateTime = new Date(entry.at).toISOString();time.dir = "ltr";
-  heading.append(el("strong", title),time);
+  heading.append(headingText,time);
   const [label,tone] = entryState(entry);
   const state = el("span", "", "transaction-meta");
   state.append(el("span", "وضعیت درخواست", "transaction-label"),el("span", label, "badge " + tone));
@@ -748,7 +752,9 @@ function statusDialog(entry, version, index, field = "status") {
   let reply = initialReply;
   const identity = el("div", "", "status-sheet-identity");
   identity.append(el("strong", message.name), displayPhone(message.phone));
-  const explanation = el("p", allowReply ? "پاسخ واقعی طرف معامله را ثبت کنید." : native.available ? "وضعیت سیم‌کارت خودکار ثبت می‌شود. فقط در صورت نیاز دستی تغییر دهید." : "وضعیت را بر اساس پیامک گوشی ثبت کنید؛ مرورگر ارسال یا تحویل را خودکار تأیید نمی‌کند.", "muted status-sheet-note");
+  const explanation = el("p", allowReply ? "پاسخ واقعی طرف معامله را ثبت کنید." : native.available ? "وضعیت سیم‌کارت خودکار ثبت می‌شود. فقط در صورت نیاز دستی تغییر دهید." : "وضعیتی را که در برنامه پیامک دیده‌اید انتخاب کنید.", "muted status-sheet-note");
+  const current = el("p", "", "status-sheet-current");
+  current.append(el("span", "وضعیت فعلی", "transaction-label"),el("span",statusLabel(message),"badge "+deliveryTone(message)));
   const delivery = el("div", "", "status-choices");
   delivery.setAttribute("role", "group");
   delivery.setAttribute("aria-label", "وضعیت ارسال پیامک");
@@ -775,51 +781,44 @@ function statusDialog(entry, version, index, field = "status") {
     [...get("detail").querySelectorAll("[data-status-key]")].find(node => node.dataset.statusKey === version.id + ":" + index + ":" + field)?.focus({ preventScroll: true });
     notify(account ? "وضعیت در حال ذخیره است." : "وضعیت ثبت شد.");
   });
-  const canOpen = !native.available && !allowReply && !["sent","delivered","queued","sending"].includes(message.status);
-  const openAgain = () => {
-    if (status !== initialStatus || reply !== initialReply) return false;
-    if (!openSavedMessage(entry, version, index)) return false;
-    dialog.close();
-    return true;
-  };
-  const reopen = canOpen ? messageLink(message, openAgain) : null;
-  const numberOnly = reopen && appleMobile ? messageLink(message, openAgain, true) : null;
-  const reopenNote = el("p", "برای باز کردن پیامک، ابتدا تغییرات وضعیت را ذخیره کنید.", "muted status-sheet-note");
-  reopenNote.hidden = true;
   const refresh = () => {
-    for (const choice of delivery.children) choice.setAttribute("aria-pressed", String(choice.dataset.choice === (status ?? "")));
+    for (const choice of delivery.querySelectorAll("[data-choice]")) choice.setAttribute("aria-pressed", String(choice.dataset.choice === (status ?? "")));
     for (const choice of replies.children) choice.setAttribute("aria-pressed", String(choice.dataset.choice === (reply ?? "")));
-    if (reopen) {
-      const dirty = status !== initialStatus || reply !== initialReply;
-      reopen.hidden = dirty;
-      if (numberOnly) numberOnly.hidden = dirty;
-      reopenNote.hidden = !dirty;
-    }
+    if (!allowReply) save.disabled = status === initialStatus;
+    error.hidden = true;
   };
   const deliveryOptions = [
-    ["آمادهٔ ارسال", null, "neutral", "○"],
-    ["ارسال تأیید نشده", "opened", "pending-status", "◷"],
     ["ارسال شد", "sent", "pending-status", "✓"],
     ["تحویل شد", "delivered", "confirmed", "✓✓"],
     ["ارسال ناموفق", "failed", "cancelled", "×"],
   ];
-  for (const [label, value, tone, symbol] of deliveryOptions) {
+  const otherOptions = [
+    ["ارسال تأیید نشده", "opened", "pending-status", "◷"],
+    ["بازنشانی به آمادهٔ ارسال", null, "neutral", "○"],
+  ];
+  const createChoice = ([label, value, tone, symbol]) => {
     const choice = button("", "sheet-choice " + tone, () => { status = value; refresh(); });
     choice.dataset.choice = value ?? "";
     const icon = el("span", symbol, "choice-symbol");
     icon.setAttribute("aria-hidden", "true");
     choice.append(icon, el("span", label), el("span", "", "choice-indicator"));
-    delivery.append(choice);
-  }
+    return choice;
+  };
+  delivery.append(...deliveryOptions.map(createChoice));
+  const currentExtra = otherOptions.find(option => option[1] === initialStatus);
+  if (currentExtra) delivery.append(createChoice(currentExtra));
+  const more = el("details", "", "status-more");
+  const extras = el("div", "", "status-choices");
+  extras.append(...otherOptions.filter(option => option !== currentExtra).map(createChoice));
+  more.append(el("summary", "گزینه‌های بیشتر"),extras);
+  delivery.append(more);
   for (const [label, value, tone] of [["تأیید", "confirmed", "confirmed"], ["بدون پاسخ", null, "neutral"], ["مغایرت", "disputed", "cancelled"]]) {
     const choice = button(label, "sheet-choice " + tone, () => { reply = value; refresh(); });
     choice.dataset.choice = value ?? "";
     replies.append(choice);
   }
   refresh();
-  const body = [identity, explanation, allowReply ? replies : delivery];
-  if (reopen) body.push(reopen, reopenNote);
-  if (numberOnly) body.push(numberOnly, button("کپی متن پیامک", "outline", () => copy(message.body)));
+  const body = allowReply ? [identity, explanation, replies] : [identity, current, explanation, delivery];
   body.push(error);
   openDialog((allowReply ? "ثبت پاسخ " : "وضعیت ارسال ") + partyLabel(entry, index), body, [save, closeButton("انصراف")], "status-sheet");
 }
@@ -863,6 +862,15 @@ function personRows(entry, version, readOnly = false, detailed = false) {
       if(native.available&&version.id===lastVersion(entry).id&&[undefined,null,"failed","opened"].includes(message.status))actions.append(button("ارسال پیامک","badge outline",()=>sendNative(entry.id,version.id,[index])));
     }
     row.append(person, actions);
+    if (detailed && !native.available && !["sent","delivered","queued","sending"].includes(message.status)) {
+      const tools = el("details", "", "recipient-message-tools");
+      const links = el("div", "", "recipient-message-actions");
+      const open = () => openSavedMessage(entry, version, index);
+      links.append(messageLink(message, open),button("کپی متن", "outline", () => copy(message.body)));
+      if (appleMobile) links.append(messageLink(message, open, true));
+      tools.append(el("summary", "ابزار پیامک"),links);
+      row.append(tools);
+    }
     area.append(row);
   });
   return area;
@@ -1244,7 +1252,6 @@ function handlePreviewSend(event) {
   draft.showAll = false;
 }
 get("save").addEventListener("click", handlePreviewSend);
-get("sms-number-only").addEventListener("click", handlePreviewSend);
 get("contact-search").addEventListener("input", renderContacts);
 get("contact-add").addEventListener("click", () => contactDialog());
 get("night").addEventListener("change", (event) => savePreferences({ ...preferences, dark: event.target.checked }));
