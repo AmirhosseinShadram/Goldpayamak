@@ -5,12 +5,12 @@
 - Live web: https://goldpayamakbot.ir
 - Web/PWA and shared API source: [web-app](web-app/)
 - Lightweight Android WebView shell: [android](android/)
-- Current test APK: [Goldpayamak-Unified-2.0.0-preview.4.apk](releases/Goldpayamak-Unified-2.0.0-preview.4.apk)
-- Previous signed test APKs: [preview.1](releases/Goldpayamak-Unified-2.0.0-preview.1.apk) [preview.2](releases/Goldpayamak-Unified-2.0.0-preview.2.apk) and [preview.3](releases/Goldpayamak-Unified-2.0.0-preview.3.apk) (different certificates; cannot be upgraded in place to preview.4)
+- Current test APK: [Goldpayamak-Unified-2.0.0-preview.5.apk](releases/Goldpayamak-Unified-2.0.0-preview.5.apk)
+- Previous signed test APKs: [preview.1](releases/Goldpayamak-Unified-2.0.0-preview.1.apk) [preview.2](releases/Goldpayamak-Unified-2.0.0-preview.2.apk) [preview.3](releases/Goldpayamak-Unified-2.0.0-preview.3.apk) and [preview.4](releases/Goldpayamak-Unified-2.0.0-preview.4.apk) (different certificates; cannot be upgraded in place to preview.5)
 - SHA-256: [SHA256SUMS](releases/SHA256SUMS)
 - Active hosting: [Independent VPS](selfhost/README.md)
 
-The preview.5 source requests the normal SMS permission on the first explicit send action. A system restriction warning may appear on sideloaded installs; after rejection the Persian guide offers package-specific restricted settings, not an automatic retry loop. The permission request after returning from settings still requires a user acknowledgement. Once granted, an explicit send button issues the send plan directly without a second cost confirmation; an available dual-SIM picker is retained. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for the revised permission flow. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
+The preview.5 APK requests the normal SMS permission on the first explicit send action. A system restriction warning may appear on sideloaded installs; after rejection the Persian guide offers package-specific restricted settings, not an automatic retry loop. The permission request after returning from settings still requires a user acknowledgement. Once granted, an explicit send button issues the send plan directly without a second cost confirmation; an available dual-SIM picker is retained. Android hides and blocks composer links, while web/iPhone retain them. Older shells can send directly if already granted, but require the newer APK for the revised permission flow. The second transfer party is a local record only, including imported history. Native beforeunload cancels unsaved navigation and shows a Persian wait message. If Phone permission is absent, the system default SIM is used.
 
 ## Architecture
 
