@@ -366,6 +366,7 @@ function updateAmounts() {
 }
 
 function startForm(mode, parent = null) {
+  if (account?.subscriptionExpired?.()) return notify("دوره آزمایشی پایان یافته است.");
   if (account && account.user.role !== "superadmin" && !account.user.names.length) { notify("مدیر هنوز نام مجازی برای حساب شما تعیین نکرده است."); return; }
   const base = parent && lastVersion(parent).request;
   active = { mode, kind: parent ? "correction" : "original", unit: base?.unit ?? "toman", side: base?.side ?? "sell", parent: parent?.id ?? null, origin: { ...route }, flowId: crypto.randomUUID() };
@@ -427,6 +428,7 @@ function preview(request, kind, parent = null) {
 }
 
 function storeDraft() {
+  if (account?.subscriptionExpired?.()) { notify("دوره آزمایشی پایان یافته است."); return false; }
   if (draft.saved) return true;
   const node = { id: draft.id, at: Date.now(), mode: draft.mode, kind: draft.kind, request: draft.request, messages: draft.messages };
   const entry = draft.parent && entries.find(({ id }) => id === draft.parent);
@@ -650,6 +652,7 @@ function showSmsPermissionGuide(entryId, info) {
 }
 
 async function sendNative(entryId,versionId,indices){
+  if (account?.subscriptionExpired?.()) return notify("دوره آزمایشی پایان یافته است.");
  if(nativeSending||!native.available||!account||account.pending())return notify("ابتدا منتظر ذخیره اطلاعات بمانید.");
  nativeSending=true;
  const sendRoute=route;
@@ -857,6 +860,7 @@ function renderList(mode) {
 }
 
 function openSavedMessage(entry, version, index) {
+  if (account?.subscriptionExpired?.()) { notify("دوره آزمایشی پایان یافته است."); return false; }
   if (account && account.pending()) { notify("ابتدا منتظر ذخیره اطلاعات بمانید."); return false; }
   const message = version.messages[index];
   if (native.available || native.expected || !isSmsRecipient(entry.mode,message,index)) return false;
@@ -877,6 +881,7 @@ function deliveryTone(message) {
 }
 
 function statusDialog(entry, version, index) {
+  if (account?.subscriptionExpired?.()) return notify("دوره آزمایشی پایان یافته است.");
   const message = version.messages[index];
   const initialStatus = message.status ?? null;
   // A delivered message counts as sent in the three-option UI, without changing stored delivery information.
@@ -933,6 +938,7 @@ function statusDialog(entry, version, index) {
 }
 
 function personRows(entry, version, readOnly = false) {
+  readOnly = readOnly || !!account?.subscriptionExpired?.();
   const area = el("div", "", "recipient-list" + (readOnly ? "" : " compact-recipients"));
   version.messages.forEach((message, index) => {
     if (!isSmsRecipient(entry.mode,message,index)) return;
@@ -974,6 +980,7 @@ function requestCard(entry, version, index, showPeople = true, readOnly = false)
 }
 
 function cancelDialog(entry) {
+  if (account?.subscriptionExpired?.()) return notify("دوره آزمایشی پایان یافته است.");
   const previous = lastVersion(entry).request;
   if (!previous) return;
   const note = el("textarea");
@@ -1006,7 +1013,7 @@ function renderDetail() {
   const focusKey = root.dataset.entryId === entry.id && root.contains(document.activeElement)
     ? document.activeElement.dataset.statusKey : null;
   const main = requestCard(entry, entry, 0, false);
-  if (latest.kind !== "cancel" && latest.request && !latest.messages.some(({ status }) => ["queued", "sending"].includes(status))) {
+  if (!account?.subscriptionExpired?.() && latest.kind !== "cancel" && latest.request && !latest.messages.some(({ status }) => ["queued", "sending"].includes(status))) {
     const actions = el("div", "", "record-actions");
     actions.append(button("اصلاحیه", "primary", () => startForm(entry.mode, entry)), button("کنسلی", "danger solid", () => cancelDialog(entry)));
     main.append(actions);
@@ -1048,7 +1055,8 @@ function saveContacts(next) {
 
 function renderContacts() {
   const result = contactSearch(contacts, value("contact-search"));
-  get("contact-list").replaceChildren(...(result.length ? result.map((contact) => contactItem(contact, [
+  get("contact-add").hidden=!!account?.subscriptionExpired?.();
+  get("contact-list").replaceChildren(...(result.length ? result.map((contact) => contactItem(contact, account?.subscriptionExpired?.() ? [] : [
     button("ویرایش", "text", () => contactDialog(contact)),
     button("حذف", "text danger", () => openDialog("حذف مخاطب", [el("p", `مخاطب «${contact.name}» حذف شود؟`)], [
       closeButton("انصراف"), button("حذف", "text danger", () => {
@@ -1059,6 +1067,7 @@ function renderContacts() {
 }
 
 function contactDialog(contact = null) {
+  if (account?.subscriptionExpired?.()) return notify("دوره آزمایشی پایان یافته است.");
   const name = el("input");
   const phone = el("input");
   for (const input of [name, phone]) input.placeholder = " ";
@@ -1311,6 +1320,7 @@ get("preview-all").addEventListener("click", () => {
   renderPreview();
 });
 function handlePreviewSend(event) {
+  if (account?.subscriptionExpired?.()) { event.preventDefault(); return notify("دوره آزمایشی پایان یافته است."); }
   if (!draft || previewExit) { event.preventDefault(); return; }
   if(native.available||native.expected){
     event.preventDefault();

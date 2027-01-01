@@ -26,6 +26,12 @@ function showLogin(text,status) {
  $('login-link').hidden=status!==401;
  $('switch-account').hidden=status!==403;
  $('login-retry').hidden=status===401||status===403;
+ if(localLogin){
+  $('register-form').hidden=true;$('register-toggle').hidden=true;
+  if(status===401)void api('/api/auth/registration').then(config=>{
+   if(!$('login').hidden&&!$('login-link').hidden)$('register-toggle').hidden=!config.inviteEnabled;
+  }).catch(()=>{});
+ }
 }
 function setupInstallGuide(){
  if(!isAppleMobile(navigator)||navigator.standalone===true||matchMedia('(display-mode: standalone)').matches)return;
@@ -49,13 +55,22 @@ function setupInstallGuide(){
 const namesChanged=(a,b)=>JSON.stringify(a.names)!==JSON.stringify(b.names);
 function accountAdapter(session) {
  const {user,data,revisions}=session;
+ const expired=()=>user.subscription?.kind==='trial'&&(!user.subscription.active||user.subscription.expiresAt<=Date.now());
+ const updateTrial=()=>{
+  const banner=$('trial-banner');
+  if(user.subscription?.kind!=='trial')return;
+  banner.hidden=false;
+  banner.textContent=expired()?'دوره آزمایشی پایان یافته است؛ مشاهده سوابق و گزارش‌ها همچنان امکان‌پذیر است.':
+   'دوره آزمایشی · '+localDigit(Math.max(1,Math.ceil((user.subscription.expiresAt-Date.now())/86400000)))+' روز باقی‌مانده';
+ };
+ updateTrial();setInterval(updateTrial,30000);
  const queue=[];let busy=false,failed=null,waiters=[],external=false;
  function drawSync() {
   const banner=$('sync-banner');
   banner.hidden=!queue.length&&!busy&&!failed;
   banner.classList.toggle('failed',!!failed);
   $('sync-message').textContent=failed?failed.message+' داده‌های ذخیره‌نشده را می‌توانید خروجی بگیرید.':'در حال ذخیره در حساب…';
-  $('sync-retry').hidden=!failed||[400,401,403,409,413].includes(failed.status);
+  $('sync-retry').hidden=!failed||[400,401,402,403,409,413].includes(failed.status);
   $('sync-backup').hidden=!failed;
  }
  async function drain() {
@@ -78,9 +93,10 @@ function accountAdapter(session) {
   if(failed) {const pending=waiters;waiters=[];for(const resolve of pending) resolve(false);}
   window.dispatchEvent(new Event('gp-sync-settled'));
  }
- const adapter={user,data,
+ const adapter={user,data,subscriptionExpired:expired,
   write(key,value,legacy=false) {
    const bucket=accountKeys[key];if(!bucket||failed||external) return false;
+   if(expired()&&bucket!=='preferences'){alert("دوره آزمایشی پایان یافته است.");return false;}
    const snapshot=JSON.parse(JSON.stringify(value));
    data[bucket]=snapshot;queue.push({bucket,value:snapshot,legacy});drawSync();void drain();return true;
   },
@@ -128,6 +144,7 @@ function accountAdapter(session) {
   try{
    const fresh=await api('/api/session');
    if(adapter.pending()||syncing)return;
+   if(fresh.user.subscription){user.subscription=fresh.user.subscription;updateTrial();}
    if(fresh.user.id!==user.id||namesChanged(fresh.user,user)) {location.reload();return;}
    if(fresh.revisions.entries>revisions.entries){data.entries=fresh.data.entries;revisions.entries=fresh.revisions.entries;window.dispatchEvent(new CustomEvent('gp-entries',{detail:data.entries}));}
   }catch(error){if([401,403].includes(error.status))showLogin(error.message,error.status);}
@@ -138,6 +155,7 @@ function accountAdapter(session) {
   try {
    const fresh=await api('/api/session');
    if(fresh.user.id!==user.id){location.reload();return;}
+   if(fresh.user.subscription){user.subscription=fresh.user.subscription;updateTrial();}
    if(namesChanged(fresh.user,user)||Object.keys(revisions).some(k=>fresh.revisions[k]!==revisions[k])) location.reload();
   } catch(error){if([401,403].includes(error.status))showLogin(error.message,error.status);}
  });
@@ -440,7 +458,10 @@ function drawAdmin(adapter) {
    try{const result=await api('/api/admin/export?'+accountField+'='+encodeURIComponent(accountValue(user)));download(result,'goldpayamak-user-export.json');}
    catch(e){alert(e.message);}
   }));
-  card.append(head,identifier,status,names,actions);list.append(card);
+  card.append(head,identifier,status,names);
+  if(user.subscription?.kind==='trial')card.append(create('p',user.subscription.active?
+   'آزمایشی تا '+new Date(user.subscription.expiresAt).toLocaleDateString('fa-IR',{timeZone:'Asia/Tehran'}):'دوره آزمایشی پایان یافته','muted'));
+  card.append(actions);list.append(card);
  }
 }
 async function renderAdmin(adapter,quiet=false) {
@@ -456,7 +477,7 @@ async function renderAdmin(adapter,quiet=false) {
   const previous=adminUsers;
   adminUsers=result.users;
   if(localLogin){
-   const cardData=({id,phone,label,enabled,names})=>JSON.stringify([id,phone,label,enabled,names]);
+   const cardData=({id,phone,label,enabled,names,subscription})=>JSON.stringify([id,phone,label,enabled,names,subscription]);
    if(!adminListRendered||previous.length!==adminUsers.length||
       adminUsers.some((user,index)=>cardData(user)!==cardData(previous[index]))){
     drawAdmin(adapter);
@@ -608,6 +629,29 @@ function setupBackupCenter(){
  };
 }
 
+function setupRegistrationAdmin(){
+ const panel=$('registration-admin'),form=$('registration-settings'),invite=$('registration-invite'),feedback=$('registration-feedback');
+ const result=$('invite-code');
+ const draw=config=>{
+  $('registration-enabled').checked=config.inviteEnabled;$('registration-days').value=config.trialDays;
+  invite.hidden=!config.inviteEnabled;result.hidden=true;result.value='';
+ };
+ panel.hidden=false;
+ void api('/api/admin/registration').then(draw).catch(e=>{feedback.textContent=e.message;});
+ form.onsubmit=async event=>{
+  event.preventDefault();const submit=form.querySelector('button');submit.disabled=true;
+  try{draw(await api('/api/admin/registration',{method:'PUT',body:JSON.stringify({inviteEnabled:$('registration-enabled').checked,trialDays:Number($('registration-days').value)})}));feedback.textContent='تنظیمات ذخیره شد.';}
+  catch(e){feedback.textContent=e.message;}finally{submit.disabled=false;}
+ };
+ invite.onsubmit=async event=>{
+  event.preventDefault();const submit=invite.querySelector('button');submit.disabled=true;result.hidden=true;result.value='';
+  try{
+   const {code}=await api('/api/admin/registration/invite',{method:'POST',body:JSON.stringify({phone:$('invite-phone').value})});
+   result.value=code;result.hidden=false;result.focus();result.select();
+   feedback.textContent='کد دعوت را فقط به صاحب همین شماره بدهید. کد یک‌بارمصرف و تا ۲۴ ساعت معتبر است.';
+  }catch(e){feedback.textContent=e.message;}finally{submit.disabled=false;}
+ };
+}
 function openLocalAdmin(user){
  const adapter={user};
  for(const page of $('main').children)page.hidden=page.id!=='admin';
@@ -620,6 +664,7 @@ function openLocalAdmin(user){
  $('app-header').append($('admin-logout'));
  controls.replaceWith($('admin-backup'));
  setupBackupCenter();
+ setupRegistrationAdmin();
  $('admin-backup').onclick=()=>{
   $('admin').hidden=true;$('backup-center').hidden=false;
   $('page-title').textContent='پشتیبان‌گیری';
@@ -663,13 +708,27 @@ async function boot() {
   $('account-label').textContent=session.user.label;
   $('account-email').textContent=accountValue(session.user);
   installAdmin(adapter);
-  await import('./app.mjs?v=20270101-preview-back');
+  await import('./app.mjs?v=20270101-trial');
   $('login').hidden=true;$('shell').hidden=false;
   if(localLogin)startPresence();
  } catch(e){console.error('Goldpayamak startup failed',e);showLogin(e.status?e.message:'بارگذاری برنامه کامل نشد. لطفاً دوباره تلاش کنید.',e.status??503);}
 }
 $('login-retry').onclick=()=>location.reload();
 if(localLogin){
+ const registration=$('register-form');
+ $('register-toggle').onclick=()=>{
+  $('login-link').hidden=true;$('register-toggle').hidden=true;registration.hidden=false;
+  $('login-message').textContent='برای ثبت‌نام، کد دعوت مدیر و نام خودتان را وارد کنید.';
+ };
+ $('register-back').onclick=()=>{registration.reset();showLogin('وارد حساب خود شوید.',401);};
+ registration.onsubmit=async event=>{
+  event.preventDefault();const submit=registration.querySelector('button[type=submit]');submit.disabled=true;
+  try{
+   const phone=$('register-phone').value;
+   await api('/api/auth/register',{method:'POST',body:JSON.stringify({phone,name:$('register-name').value,password:$('register-password').value,code:$('register-code').value})});
+   registration.reset();showLogin('حساب آزمایشی ساخته شد. وارد شوید.',401);$('local-phone').value=phone;
+  }catch(e){$('login-message').textContent=e.message;}finally{submit.disabled=false;}
+ };
  const phoneInput=$('local-phone'),password=$('local-password'),toggle=$('local-password-toggle'),button=$('local-login-submit');
  toggle.onclick=()=>{
   const show=password.type==='password';

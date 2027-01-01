@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {checkMigration,configureOwner,importSnapshot,openDB,passwordHash} from './db.mjs';
 import {makeServer} from './server.mjs';
+import {restoreBackup} from './backups.mjs';
 import {prepare,smsUrl} from '../web-app/web/messages.mjs';
 
 const directory=mkdtempSync(join(tmpdir(),'goldpayamak-migration-'));
@@ -236,6 +237,73 @@ try{
  assert.match(smsUrl('09123456789','متن','Android'),/^sms:09123456789\?body=/);
  assert.equal((await fetch(origin+'/state/goldpayamak.sqlite')).status,404);
 
+ // Private registration is off by default, existing users are unlimited, and
+ // an invitation is bound to a single phone, expires and is consumed once.
+ assert.equal((await call('/api/session',{token:restoredMember})).result.user.subscription.kind,'unlimited');
+ const config=()=>call('/api/auth/registration');
+ const settings=(data,token=newAdmin)=>call('/api/admin/registration',{method:'PUT',token,data});
+ const invite=(phone,token=newAdmin)=>call('/api/admin/registration/invite',{method:'POST',token,data:{phone}});
+ const trialPhone='09127777777',trialPassword='trial-password-example';
+ const register=(code,phone=trialPhone)=>call('/api/auth/register',{method:'POST',data:{phone,name:'  نام آزمایشی  ',password:trialPassword,code,names:['نام اضافی'],role:'superadmin',trialDays:365}});
+ assert.deepEqual((await config()).result,{inviteEnabled:false,trialDays:30,publicEnabled:false});
+ assert.equal((await invite(trialPhone)).status,403);
+ assert.equal((await settings({inviteEnabled:true,trialDays:7},restoredMember)).status,403);
+ assert.equal((await settings({inviteEnabled:true,trialDays:0})).status,400);
+ assert.equal((await settings({inviteEnabled:true,trialDays:7})).status,200);
+ assert.equal((await invite(revised.phone)).status,409);
+ const first=(await invite(trialPhone)).result.code;
+ assert.match(first,/^[a-f0-9]{32}$/);
+ assert.equal((await register(first,'09129999999')).status,400);
+ db.prepare('UPDATE gp_registration_invites SET expires_at=? WHERE phone=?').run(Date.now()-1,trialPhone);
+ assert.equal((await register(first)).status,400);
+ const code=(await invite(trialPhone)).result.code;
+ assert.equal((await settings({inviteEnabled:false,trialDays:7})).status,200);
+ assert.equal((await settings({inviteEnabled:true,trialDays:7})).status,200);
+ assert.equal((await register(code)).status,400);
+ const freshCode=(await invite(trialPhone)).result.code;
+ assert.equal((await register(freshCode)).status,201);
+ assert.equal((await register(freshCode)).status,400);
+ const trialToken=(await login(trialPhone,trialPassword)).cookie;
+ assert.ok(trialToken);
+ const trial=(await call('/api/session',{token:trialToken})).result;
+ assert.equal(trial.user.role,'user');
+ assert.equal((await save(newAdmin,{id:trial.user.id,phone:trialPhone,label:'آزمایشی',names:['نام اول','نام دوم'],enabled:true})).status,422);
+ assert.deepEqual(trial.user.names,['نام آزمایشی']);
+ assert.equal(trial.user.subscription.kind,'trial');
+ assert.equal(trial.user.subscription.active,true);
+ assert.equal(trial.user.subscription.expiresAt-trial.user.subscription.startedAt,7*86400000);
+ assert.equal((await call('/api/admin/registration',{token:trialToken})).status,403);
+ const trialEntry={...version('trial-entry',{...request,sender:'نام آزمایشی'}),revisions:[]};
+ const writeTrial=(bucket,value,revision=0)=>call('/api/data',{method:'PUT',token:trialToken,data:{bucket,value,revision}});
+ assert.equal((await writeTrial('entries',[trialEntry])).status,200);
+ assert.equal((await writeTrial('entries',[{...version('bad-name',request),revisions:[]}],1)).status,400);
+ assert.equal((await settings({inviteEnabled:true,trialDays:30})).status,200);
+ assert.equal((await call('/api/session',{token:trialToken})).result.user.subscription.expiresAt,trial.user.subscription.expiresAt);
+ // Simulate expiry using the server's persisted timestamps, not client time.
+ db.prepare('UPDATE gp_identities SET trial_started_at=?,subscription_expires_at=? WHERE user_id=?').run(Date.now()-8*86400000,Date.now()-1000,trial.user.id);
+ const expired=(await call('/api/session',{token:trialToken})).result;
+ assert.equal(expired.user.subscription.active,false);
+ assert.equal(expired.data.entries.length,1);
+ assert.equal((await writeTrial('entries',[],1)).status,402);
+ assert.equal((await writeTrial('contacts',[])).status,402);
+ assert.equal((await call('/api/native-sms/claim',{method:'POST',token:trialToken,data:{entryId:'trial-entry',versionId:'trial-entry',indices:[0]}})).status,402);
+ assert.equal((await writeTrial('preferences',{dark:true,size:'normal',names:[]})).status,200);
+ const temporaryInvite=(await invite('09128888888')).result.code;
+ assert.ok(temporaryInvite);
+ const trialBackup=await fetch(origin+'/api/admin/backup',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:newAdmin},body:JSON.stringify({password:ownerPassword})});
+ assert.equal(trialBackup.status,200);
+ const trialFile=join(directory,'trial.sqlite');
+ writeFileSync(trialFile,Buffer.from(await trialBackup.arrayBuffer()));
+ const trialSnapshot=new DatabaseSync(trialFile,{readOnly:true});
+ try{
+  assert.equal(trialSnapshot.prepare('SELECT count(*) n FROM gp_registration_invites').get().n,0);
+  assert.equal(trialSnapshot.prepare('SELECT invite_enabled FROM gp_registration_settings').get().invite_enabled,0);
+ }finally{trialSnapshot.close();}
+ restoreBackup(db,trialFile,db.prepare("SELECT * FROM gp_identities WHERE role='superadmin'").get());
+ assert.equal(db.prepare('SELECT subscription_expires_at FROM gp_identities WHERE user_id=?').get(trial.user.id).subscription_expires_at,expired.user.subscription.expiresAt);
+ assert.equal((await config()).result.inviteEnabled,false);
+ assert.equal(db.prepare('SELECT count(*) n FROM gp_registration_invites').get().n,0);
+ console.log('PASS: private invites, one-name trials, server expiry, read-only histories, safe restore and unchanged existing accounts');
  const imported=openDB(':memory:');
  try{
   importSnapshot(imported,{format:'goldpayamak-d1-v1',tables:{gp_accounts:[],gp_data:[{

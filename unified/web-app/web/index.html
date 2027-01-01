@@ -11,8 +11,8 @@
   <link rel="icon" href="./assets/gold_bars.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/goldpayamak-180.png">
-  <link rel="stylesheet" href="./style.css?v=20270101-permission-first">
-  <script type="module" src="./account.mjs?v=20270101-preview-back"></script>
+  <link rel="stylesheet" href="./style.css?v=20270101-trial">
+  <script type="module" src="./account.mjs?v=20270101-trial"></script>
 </head>
 <body>
   <section id="login" class="login-page" aria-labelledby="login-title">
@@ -21,6 +21,15 @@
       <h1 id="login-title">گلدپیامک</h1>
       <p id="login-message" role="status">در حال بررسی حساب…</p>
       <a id="login-link" class="button primary wide" href="/signin-with-chatgpt?return_to=%2F" target="_top" hidden>ورود با حساب ChatGPT</a>
+      <button id="register-toggle" class="button outline wide" type="button" hidden>ثبت‌نام آزمایشی</button>
+      <form id="register-form" class="vps-login-form" hidden>
+        <label for="register-phone">شماره موبایل</label><input id="register-phone" type="tel" dir="ltr" autocomplete="username" required maxlength="40">
+        <label for="register-name">نام خودتان (طرف دوم)</label><input id="register-name" required maxlength="80" autocomplete="name">
+        <label for="register-password">رمز عبور (حداقل ۱۲ کاراکتر)</label><input id="register-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        <label for="register-code">کد دعوت</label><input id="register-code" dir="ltr" autocomplete="off" spellcheck="false" maxlength="32" required>
+        <button class="button primary wide" type="submit">ساخت حساب آزمایشی</button>
+        <button id="register-back" class="button outline wide" type="button">بازگشت به ورود</button>
+      </form>
       <a id="switch-account" class="button outline wide" href="/signout-with-chatgpt?return_to=%2Flogin" target="_top" hidden>تغییر حساب</a>
       <button id="login-retry" class="button outline wide" type="button" hidden>تلاش مجدد</button>
     </div>
@@ -40,6 +49,7 @@
         <button id="support" type="button" class="icon-button support" aria-label="درباره ما و پشتیبانی"><span class="icon icon-support" aria-hidden="true"></span></button>
       </div>
     </header>
+    <div id="trial-banner" class="sync-banner" role="status" hidden></div>
     <div id="sync-banner" class="sync-banner" role="status" hidden><span id="sync-message"></span><button id="sync-retry" type="button" class="button text" hidden>تلاش مجدد</button><button id="sync-backup" type="button" class="button text" hidden>خروجی داده‌ها</button></div>
     <main id="main">
       <section id="home" class="page">
@@ -174,6 +184,20 @@
             <button id="admin-logout" type="button" class="button text" hidden>خروج از حساب</button>
           </div>
         </div>
+        <details id="registration-admin" class="record stack" hidden>
+          <summary>مدیریت ثبت‌نام آزمایشی</summary>
+          <form id="registration-settings" class="admin-form">
+            <label class="admin-enabled"><input id="registration-enabled" type="checkbox"> فعال کردن ثبت‌نام با کد دعوت</label>
+            <label>مدت آزمایشی حساب‌های جدید (روز)<input id="registration-days" type="number" min="1" max="365" required value="30"></label>
+            <button class="button primary wide" type="submit">ذخیره تنظیمات</button>
+          </form>
+          <form id="registration-invite" class="admin-form" hidden>
+            <label>شماره موبایل دعوت‌شونده<input id="invite-phone" type="tel" dir="ltr" required maxlength="40"></label>
+            <button class="button outline wide" type="submit">ساخت کد دعوت ۲۴ ساعته</button>
+            <input id="invite-code" type="text" aria-label="کد دعوت یک‌بارمصرف" dir="ltr" readonly hidden>
+          </form>
+          <p id="registration-feedback" role="status"></p>
+        </details>
         <p id="admin-save-feedback" role="status"></p>
         <div id="admin-list" class="stack" aria-live="polite"></div>
       </section>

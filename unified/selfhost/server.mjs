@@ -3,14 +3,14 @@ import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {openDB,d1,normalizePhone,passwordOK,passwordHash,matches,saveMember,recordPresence,digest} from './db.mjs';
+import {openDB,d1,normalizePhone,passwordOK,passwordHash,matches,saveMember,recordPresence,digest,registrationSettings,saveRegistrationSettings,issueInvite,registerTrial,subscriptionInfo} from './db.mjs';
 import {BackupError,sendBackup,receiveBackup,inspectBackup,restoreBackup,listRecoveryBackups,sendRecoveryBackup} from './backups.mjs';
 import worker,{cleanNames} from './build/worker.mjs';
 const root=fileURLToPath(new URL('./build/web/',import.meta.url));
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.js':'text/javascript; charset=utf-8','.woff2':'font/woff2','.woff':'font/woff','.ttf':'font/ttf','.webp':'image/webp','.jpg':'image/jpeg','.txt':'text/plain; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.json':'application/json','.webmanifest':'application/manifest+json'};
 const ttl=7*86400000;
 const onlineWindow=90000;
-const publicAccount=row=>({id:row.user_id,phone:row.phone,label:row.label,role:row.role,names:cleanNames(JSON.parse(row.names_json)),enabled:row.enabled===1&&row.archived_at===null,registered:row.registered===1,createdAt:row.created_at});
+const publicAccount=row=>({id:row.user_id,phone:row.phone,label:row.label,role:row.role,names:cleanNames(JSON.parse(row.names_json)),enabled:row.enabled===1&&row.archived_at===null,registered:row.registered===1,createdAt:row.created_at,subscription:subscriptionInfo(row)});
 const validUserId=id=>typeof id==='string'&&id.length>0&&id.length<=100;
 
 export function makeServer({db,origin}){
@@ -59,6 +59,17 @@ export function makeServer({db,origin}){
  }
  let body;
  if(mutation){if(!req.headers['content-type']?.startsWith('application/json'))return reply(415,{error:'فرمت نامعتبر است.'});let n=0;const parts=[];for await(const chunk of req){n+=chunk.length;if(n>1100000)return reply(413,{error:'حجم بیش از حد است.'});parts.push(chunk);}body=Buffer.concat(parts); }
+ if(pathname==='/api/auth/registration'&&req.method==='GET')return reply(200,registrationSettings(db));
+ if(pathname==='/api/auth/register'&&req.method==='POST'){
+  const b=JSON.parse(body),phone=normalizePhone(b?.phone),name=typeof b?.name==='string'?b.name.trim().normalize('NFC'):'';
+  if(!phone||!name||name.length>80||!passwordOK(b?.password)||typeof b?.code!=='string')return reply(400,{error:'اطلاعات ثبت‌نام معتبر نیست.'});
+  if(hashing||!rate('global',150)||!rate('register:'+phone,8))return reply(429,{error:'کمی بعد دوباره تلاش کنید.'});
+  hashing=true;
+  try{
+   if(!await registerTrial(db,{phone,name,password:b.password,code:b.code.trim().toLowerCase()}))return reply(400,{error:'دعوت‌نامه معتبر یا فعال نیست.'});
+   return reply(201,{ok:true});
+  }finally{hashing=false;}
+ }
  if(pathname==='/api/auth/login'&&req.method==='POST'){
  const b=JSON.parse(body),phone=normalizePhone(b?.phone);
  const denied=()=>reply(401,{error:'شماره موبایل یا رمز عبور نادرست است.'});
@@ -89,6 +100,20 @@ export function makeServer({db,origin}){
  const database={DB:d1(db)};
  if(pathname.startsWith('/api/admin/')){
   if(actor.role!=='superadmin')return reply(403,{error:'دسترسی مدیریت ندارید.'});
+  if(pathname==='/api/admin/registration'&&req.method==='GET')return reply(200,registrationSettings(db));
+  if(pathname==='/api/admin/registration'&&req.method==='PUT'){
+   const b=JSON.parse(body);
+   if(typeof b?.inviteEnabled!=='boolean'||!Number.isInteger(b.trialDays)||b.trialDays<1||b.trialDays>365)return reply(400,{error:'مدت آزمایشی باید بین ۱ و ۳۶۵ روز باشد.'});
+   saveRegistrationSettings(db,b.inviteEnabled,b.trialDays);return reply(200,registrationSettings(db));
+  }
+  if(pathname==='/api/admin/registration/invite'&&req.method==='POST'){
+   const phone=normalizePhone(JSON.parse(body)?.phone);
+   if(!phone)return reply(400,{error:'شماره موبایل معتبر نیست.'});
+   if(!rate('invite:'+actor.user_id,100))return reply(429,{error:'کمی بعد دوباره تلاش کنید.'});
+   const result=issueInvite(db,phone);
+   if(result.status!==200)return reply(result.status,{error:result.status===409?'این شماره قبلاً حساب دارد.':'ثبت‌نام آزمایشی غیرفعال است.'});
+   return reply(200,{code:result.code,expiresAt:result.expiresAt});
+  }
   if(pathname==='/api/admin/users'&&req.method==='GET'){
    const now=Date.now();
    const users=db.prepare(`SELECT i.*,EXISTS(SELECT 1 FROM gp_sessions s WHERE s.user_id=i.user_id
@@ -113,6 +138,7 @@ export function makeServer({db,origin}){
     const status=await saveMember(db,{id,phone,label,names,enabled:b.enabled,password});
     if(status===409)return reply(409,{error:'این شماره موبایل قبلاً ثبت شده است.'});
     if(status===404)return reply(404,{error:'کاربر پیدا نشد.'});
+    if(status===422)return reply(422,{error:'حساب آزمایشی باید فقط یک نام مجاز داشته باشد.'});
     return reply(200,{ok:true});
    }finally{hashing=false;}
   }
@@ -155,6 +181,9 @@ export function makeServer({db,origin}){
   if(actor.session_seen_at===null||actor.session_seen_at<=now-25000)recordPresence(db,tokenHash,actor.user_id,now);
   return reply(200,{ok:true});
  }
+ if(!subscriptionInfo(actor).active&&mutation&&
+  (pathname==='/api/native-sms/claim'||(pathname==='/api/data'&&JSON.parse(body)?.bucket!=='preferences')))
+  return reply(402,{error:'دوره آزمایشی پایان یافته است. سوابق و گزارش‌ها همچنان قابل مشاهده هستند.'});
  const headers=new Headers();
  if(mutation){headers.set('Origin',origin);headers.set('Content-Type','application/json');}
  const response=await worker.fetch(new Request(url,{method:req.method,headers,...(body?{body}: {})}),{...database,localActor:publicAccount(actor)});

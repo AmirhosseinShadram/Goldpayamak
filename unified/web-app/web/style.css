@@ -738,3 +738,7 @@ dialog.sms-permission-guide h2 { margin: 0 0 12px; font-size: 1.2rem; }
 .sms-guide-images figcaption { font-size: .78rem; color: var(--muted); margin-top: 5px; }
 .sms-permission-guide #dialog-actions { flex-shrink: 0; border-top: 1px solid var(--soft-edge); padding-top: 10px; margin-top: 12px; }
 .sms-permission-guide #dialog-actions .primary { flex: 1; min-height: 44px; }
+
+#registration-admin summary { cursor:pointer; font-weight:650; }
+#registration-admin input[type="number"] { color:var(--ink); background:var(--bg); border:1px solid var(--edge); border-radius:10px; padding:10px; width:100%; }
+#registration-admin input[type="checkbox"] { accent-color:var(--gold); }

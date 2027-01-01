@@ -19,6 +19,7 @@ function scrubSessions(file){
  const copy=new DatabaseSync(file);
  try{
   copy.exec('PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM gp_sessions;');
+  if(copy.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='gp_registration_invites'").get())copy.exec('DELETE FROM gp_registration_invites; UPDATE gp_registration_settings SET invite_enabled=0;');
  }finally{copy.close();}
  chmodSync(file,0o600);
 }
@@ -73,9 +74,11 @@ function openSnapshot(file){
   const columns=new Set(db.prepare('PRAGMA table_info(gp_identities)').all().map(column=>column.name));
   const extra=field=>columns.has(field)?field:'NULL AS '+field;
   const accounts=db.prepare('SELECT user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered,'+
-   extra('archived_at')+','+extra('last_seen_at')+' FROM gp_identities');
+   ['archived_at','last_seen_at','trial_started_at','subscription_expires_at'].map(extra).join(',')+' FROM gp_identities');
   const data=db.prepare('SELECT user_id,bucket,value_json,revision FROM gp_data');
-  return {db,accounts,data};
+  const trialDays=tables.some(t=>t.name==='gp_registration_settings'&&t.type==='table')?db.prepare('SELECT trial_days FROM gp_registration_settings WHERE id=1').get()?.trial_days:30;
+  if(!Number.isInteger(trialDays)||trialDays<1||trialDays>365)throw invalid();
+  return {db,accounts,data,trialDays};
  }catch(error){db.close();throw error;}
 }
 
@@ -92,6 +95,9 @@ function validateSnapshot(snapshot,ownerPhone){
      !Array.isArray(names)||names.length>100||names.some(name=>typeof name!=='string'||name.length>80)||
      ![0,1].includes(row.enabled)||![0,1].includes(row.registered)||row.created_at===null||!timestamp(row.created_at)||
      !timestamp(row.last_seen_at)||!timestamp(row.archived_at)||
+     !timestamp(row.trial_started_at)||!timestamp(row.subscription_expires_at)||
+     ((row.trial_started_at===null)!==(row.subscription_expires_at===null))||
+     (row.trial_started_at!==null&&(row.role!=='user'||row.subscription_expires_at<=row.trial_started_at))||
      (row.password_hash!==null&&(typeof row.password_hash!=='string'||!/^[a-f0-9]{32}:[a-f0-9]{128}$/.test(row.password_hash))))throw invalid();
   ids.add(id);phones.add(phone);
   if(row.role==='superadmin'){
@@ -174,12 +180,13 @@ export function restoreBackup(db,file,actor){
    const current=db.prepare("SELECT 1 FROM gp_identities WHERE role='superadmin' AND user_id=? AND phone=? AND password_hash=?")
     .get(actor.user_id,actor.phone,actor.password_hash);
    if(!current)throw new BackupError('حساب سوپرادمین تغییر کرده است. دوباره وارد حساب شوید.',401);
-   db.exec('DELETE FROM gp_sessions; DELETE FROM gp_data; DELETE FROM gp_identities;');
-   const insertAccount=db.prepare('INSERT INTO gp_identities(user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered,last_seen_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
+   db.exec('DELETE FROM gp_sessions; DELETE FROM gp_data; DELETE FROM gp_identities; DELETE FROM gp_registration_invites;');
+   db.prepare('UPDATE gp_registration_settings SET invite_enabled=0,trial_days=? WHERE id=1').run(snapshot.trialDays);
+   const insertAccount=db.prepare('INSERT INTO gp_identities(user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered,last_seen_at,trial_started_at,subscription_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
    for(const row of snapshot.accounts.iterate()){
     const owner=row.role==='superadmin';
     insertAccount.run(row.user_id,row.phone,row.role,row.label,row.names_json,owner?1:row.archived_at?0:row.enabled,
-     row.created_at,owner?actor.password_hash:row.password_hash,row.registered,row.last_seen_at);
+     row.created_at,owner?actor.password_hash:row.password_hash,row.registered,row.last_seen_at,row.trial_started_at,row.subscription_expires_at);
    }
    const insertData=db.prepare('INSERT INTO gp_data(user_id,bucket,value_json,revision) VALUES(?,?,?,?)');
    for(const row of snapshot.data.iterate())insertData.run(row.user_id,row.bucket,row.value_json,row.revision);
@@ -188,3 +195,4 @@ export function restoreBackup(db,file,actor){
   return recovery;
  }finally{snapshot.db.close();}
 }
+

@@ -40,8 +40,12 @@ function schema(db){
  CREATE TABLE IF NOT EXISTS gp_data(user_id TEXT NOT NULL,bucket TEXT NOT NULL,value_json TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(user_id,bucket));
  CREATE TABLE IF NOT EXISTS gp_sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES gp_identities(user_id),expires INTEGER NOT NULL,last_seen_at INTEGER);
  CREATE INDEX IF NOT EXISTS gp_sessions_user ON gp_sessions(user_id);
+ CREATE TABLE IF NOT EXISTS gp_registration_settings(id INTEGER PRIMARY KEY CHECK(id=1),invite_enabled INTEGER NOT NULL DEFAULT 0 CHECK(invite_enabled IN (0,1)),trial_days INTEGER NOT NULL DEFAULT 30 CHECK(trial_days BETWEEN 1 AND 365));
+ INSERT OR IGNORE INTO gp_registration_settings(id) VALUES(1);
+ CREATE TABLE IF NOT EXISTS gp_registration_invites(phone TEXT PRIMARY KEY,code_hash TEXT NOT NULL,expires_at INTEGER NOT NULL);
  `);
  const identityColumns=new Set(db.prepare('PRAGMA table_info(gp_identities)').all().map(column=>column.name));
+ for(const column of ['trial_started_at','subscription_expires_at'])if(!identityColumns.has(column))db.exec('ALTER TABLE gp_identities ADD COLUMN '+column+' INTEGER');
  if(!identityColumns.has('archived_at'))db.exec('ALTER TABLE gp_identities ADD COLUMN archived_at INTEGER');
  if(!identityColumns.has('last_seen_at'))db.exec('ALTER TABLE gp_identities ADD COLUMN last_seen_at INTEGER');
  if(!db.prepare('PRAGMA table_info(gp_sessions)').all().some(column=>column.name==='last_seen_at')){
@@ -152,6 +156,7 @@ export async function saveMember(db,{id,phone,label,names,enabled,password}){
  return transaction(db,()=>{
   const previous=id?db.prepare("SELECT * FROM gp_identities WHERE user_id=? AND role='user'").get(id):null;
   if(id&&!previous)return 404;
+  if(previous?.subscription_expires_at!=null&&names.length!==1)return 422;
   const numberOwner=db.prepare('SELECT user_id FROM gp_identities WHERE phone=?').get(phone);
   if(numberOwner&&numberOwner.user_id!==previous?.user_id)return 409;
   if(!previous){
@@ -194,5 +199,48 @@ export function importSnapshot(db,snapshot,mapping){
    JSON.parse(row.value_json);
    insert.run(row.user_id,row.bucket,row.value_json,row.revision);
   }
+ });
+}
+
+
+// Trial policy is server-owned. Existing and manually created accounts retain unlimited access.
+export const registrationSettings=db=>{
+ const row=db.prepare('SELECT * FROM gp_registration_settings WHERE id=1').get();
+ return {inviteEnabled:row.invite_enabled===1,trialDays:row.trial_days,publicEnabled:false};
+};
+export const subscriptionInfo=(row,now=Date.now())=>row.subscription_expires_at==null?
+ {kind:'unlimited',expiresAt:null,active:true}:
+ {kind:'trial',startedAt:row.trial_started_at,expiresAt:row.subscription_expires_at,active:row.subscription_expires_at>now};
+export function saveRegistrationSettings(db,enabled,days){
+ transaction(db,()=>{
+  db.prepare('UPDATE gp_registration_settings SET invite_enabled=?,trial_days=? WHERE id=1').run(Number(enabled),days);
+  if(!enabled)db.exec('DELETE FROM gp_registration_invites');
+ });
+}
+export function issueInvite(db,phone){
+ return transaction(db,()=>{
+  if(!registrationSettings(db).inviteEnabled)return {status:403};
+  if(db.prepare('SELECT 1 FROM gp_identities WHERE phone=?').get(phone))return {status:409};
+  const code=randomBytes(16).toString('hex'),expiresAt=Date.now()+86400000;
+  db.prepare('DELETE FROM gp_registration_invites WHERE expires_at<=?').run(Date.now());
+  db.prepare('INSERT INTO gp_registration_invites VALUES(?,?,?) ON CONFLICT(phone) DO UPDATE SET code_hash=excluded.code_hash,expires_at=excluded.expires_at').run(phone,digest(code),expiresAt);
+  return {status:200,code,expiresAt};
+ });
+}
+export function validInvite(db,phone,code){
+ return registrationSettings(db).inviteEnabled&&typeof code==='string'&&/^[a-f0-9]{32}$/.test(code)&&
+  !!db.prepare('SELECT 1 FROM gp_registration_invites WHERE phone=? AND code_hash=? AND expires_at>?').get(phone,digest(code),Date.now())&&
+  !db.prepare('SELECT 1 FROM gp_identities WHERE phone=?').get(phone);
+}
+export async function registerTrial(db,{phone,name,password,code}){
+ if(!validInvite(db,phone,code))return false;
+ const hash=await passwordHash(password);
+ return transaction(db,()=>{
+  if(!validInvite(db,phone,code))return false;
+  const now=Date.now(),expiry=now+registrationSettings(db).trialDays*86400000;
+  db.prepare("INSERT INTO gp_identities(user_id,phone,role,label,names_json,enabled,created_at,password_hash,registered,trial_started_at,subscription_expires_at) VALUES(?,?,'user',?,?,1,?,?,0,?,?)")
+   .run(randomUUID(),phone,name,JSON.stringify([name]),now,hash,now,expiry);
+  db.prepare('DELETE FROM gp_registration_invites WHERE phone=?').run(phone);
+  return true;
  });
 }
