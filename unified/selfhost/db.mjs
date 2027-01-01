@@ -171,6 +171,20 @@ export async function saveMember(db,{id,phone,label,names,enabled,password}){
  });
 }
 
+// Delete only a regular user, and remove all account-owned state atomically.
+export function deleteMember(db,id,phone){
+ return transaction(db,()=>{
+  const member=db.prepare("SELECT phone FROM gp_identities WHERE user_id=? AND role='user'").get(id);
+  if(!member)return 404;
+  if(member.phone!==phone)return 409;
+  db.prepare('DELETE FROM gp_sessions WHERE user_id=?').run(id);
+  db.prepare('DELETE FROM gp_data WHERE user_id=?').run(id);
+  db.prepare('DELETE FROM gp_registration_invites WHERE phone=?').run(phone);
+  db.prepare("DELETE FROM gp_identities WHERE user_id=? AND role='user'").run(id);
+  return 200;
+ });
+}
+
 export function recordPresence(db,tokenHash,id,now){
  transaction(db,()=>{
   const updated=db.prepare(`UPDATE gp_sessions SET last_seen_at=?

@@ -454,6 +454,11 @@ function drawAdmin(adapter) {
   }else names.append(...(user.names.length?user.names.map(n=>create('span',n,'badge')):[create('span','بدون نام مجاز','badge neutral')]));
   const actions=create('div','','actions');
   actions.append(btn('ویرایش','outline',()=>adminForm(adapter,user)));
+  if(localLogin){
+   const remove=btn('حذف کاربر','outline danger',()=>deleteUserDialog(adapter,user));
+   remove.setAttribute('aria-label','حذف کامل کاربر '+user.label);
+   actions.append(remove);
+  }
   if(!localLogin)actions.append(btn('خروجی سوابق','text',async()=>{
    try{const result=await api('/api/admin/export?'+accountField+'='+encodeURIComponent(accountValue(user)));download(result,'goldpayamak-user-export.json');}
    catch(e){alert(e.message);}
@@ -527,9 +532,9 @@ async function logoutLocal(){
  catch(error){alert(error.message);}
 }
 
-function backupPasswordDialog({title,action,warning,run}){
+function backupPasswordDialog({title,action,warning,run,danger=false,confirmationText="جایگزینی داده‌های جاری را تأیید می‌کنم.",busyText}){
  const dialog=$('dialog'),label=create('label','رمز عبور سوپرادمین'),password=create('input');
- password.type='password';password.autocomplete='current-password';password.required=true;
+ password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=128;
  label.append(password);
  const error=create('p','','error');error.setAttribute('role','alert');
  const form=create('form','','admin-form');
@@ -539,11 +544,11 @@ function backupPasswordDialog({title,action,warning,run}){
  if(warning){
   const checked=create('label','','backup-confirm');
   confirmation.type='checkbox';confirmation.required=true;
-  checked.append(confirmation,create('span','جایگزینی داده‌های جاری را تأیید می‌کنم.'));
+  checked.append(confirmation,create('span',confirmationText));
   form.append(create('p',warning,'backup-warning'),checked);
  }
  form.append(label,error);
- const save=create('button',action,'button primary');
+ const save=create('button',action,danger?'button danger solid':'button primary');
  save.type='submit';save.setAttribute('form',form.id);
  const cancel=btn('انصراف','outline',()=>dialog.close());
  const events=new AbortController();
@@ -553,7 +558,7 @@ function backupPasswordDialog({title,action,warning,run}){
   event.preventDefault();
   if(save.disabled)return;
   save.disabled=true;cancel.disabled=true;error.textContent='';
-  save.textContent=warning?'در حال بازیابی…':'در حال آماده‌سازی…';
+  save.textContent=busyText??(warning?'در حال بازیابی…':'در حال آماده‌سازی…');
   try{
    await run(password.value,confirmation.checked);
    dialog.close();
@@ -566,6 +571,23 @@ function backupPasswordDialog({title,action,warning,run}){
  $('dialog-actions').replaceChildren(save,cancel);
  dialog.showModal();
  fitAdminEditor(dialog,body);
+}
+
+function deleteUserDialog(adapter,user){
+ backupPasswordDialog({
+  title:'حذف کامل کاربر',action:'حذف دائمی',danger:true,busyText:'در حال حذف…',
+  warning:'حساب «'+user.label+'» ('+user.phone+') و همهٔ سوابق، مخاطبین و تنظیمات آن از سامانهٔ فعال حذف می‌شوند. دسترسی همهٔ نشست‌ها قطع می‌شود. این اقدام قابل بازگشت نیست مگر با بکاپ قبلی. شماره موبایل برای ساخت حساب جدید آزاد خواهد بود.',
+  confirmationText:'حذف کامل حساب و سوابق این کاربر را تأیید می‌کنم.',
+  async run(password,confirm){
+   await api('/api/admin/users/delete',{method:'POST',body:JSON.stringify({id:user.id,phone:user.phone,password,confirm})});
+   // Remove the confirmed deleted card immediately, even if reloading the list fails.
+   adminUsers=adminUsers.filter(item=>item.id!==user.id);
+   adminRequest++;
+   drawAdmin(adapter);
+   $('admin-save-feedback').textContent='حساب کاربر حذف شد و دسترسی آن قطع شد.';
+   void renderAdmin(adapter,true);
+  }
+ });
 }
 
 function backupDownload(id){

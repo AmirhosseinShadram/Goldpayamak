@@ -3,7 +3,7 @@ import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {openDB,d1,normalizePhone,passwordOK,passwordHash,matches,saveMember,recordPresence,digest,registrationSettings,saveRegistrationSettings,issueInvite,registerTrial,subscriptionInfo} from './db.mjs';
+import {openDB,d1,normalizePhone,passwordOK,passwordHash,matches,saveMember,deleteMember,recordPresence,digest,registrationSettings,saveRegistrationSettings,issueInvite,registerTrial,subscriptionInfo} from './db.mjs';
 import {BackupError,sendBackup,receiveBackup,inspectBackup,restoreBackup,listRecoveryBackups,sendRecoveryBackup} from './backups.mjs';
 import worker,{cleanNames} from './build/worker.mjs';
 const root=fileURLToPath(new URL('./build/web/',import.meta.url));
@@ -139,6 +139,23 @@ export function makeServer({db,origin}){
     if(status===409)return reply(409,{error:'این شماره موبایل قبلاً ثبت شده است.'});
     if(status===404)return reply(404,{error:'کاربر پیدا نشد.'});
     if(status===422)return reply(422,{error:'حساب آزمایشی باید فقط یک نام مجاز داشته باشد.'});
+    return reply(200,{ok:true});
+   }finally{hashing=false;}
+  }
+  if(pathname==='/api/admin/users/delete'&&req.method==='POST'){
+   const b=JSON.parse(body),phone=normalizePhone(b?.phone);
+   if(!validUserId(b?.id)||!phone||b.confirm!==true||!passwordOK(b.password))
+    return reply(400,{error:'تأیید حذف و رمز سوپرادمین لازم است.'});
+   if(hashing||backupRunning||!rate('delete-user:'+actor.user_id,10))return reply(429,{error:'کمی بعد دوباره تلاش کنید.'});
+   hashing=true;
+   try{
+    if(!await matches(b.password,actor.password_hash))return reply(403,{error:'رمز سوپرادمین نادرست است.'});
+    const current=actorFor(tokenHash);
+    if(current?.role!=='superadmin'||current.user_id!==actor.user_id||current.password_hash!==actor.password_hash)
+     return reply(401,{error:'دوباره وارد حساب شوید.'});
+    const status=deleteMember(db,b.id,phone);
+    if(status===404)return reply(404,{error:'کاربر پیدا نشد یا قابل حذف نیست.'});
+    if(status===409)return reply(409,{error:'شماره کاربر تغییر کرده است. فهرست را تازه کنید.'});
     return reply(200,{ok:true});
    }finally{hashing=false;}
   }

@@ -304,6 +304,45 @@ try{
  assert.equal((await config()).result.inviteEnabled,false);
  assert.equal(db.prepare('SELECT count(*) n FROM gp_registration_invites').get().n,0);
  console.log('PASS: private invites, one-name trials, server expiry, read-only histories, safe restore and unchanged existing accounts');
+ // Deletion requires a confirmed current owner password, is account-scoped,
+ // revokes every session and permits a new account on the very same phone.
+ const deletionAdmin=(await login(ownerPhone,ownerPassword)).cookie;
+ const deletedSession=(await login(trialPhone,trialPassword)).cookie;
+ const secondSession=(await login(trialPhone,trialPassword)).cookie;
+ assert.ok(deletionAdmin&&deletedSession&&secondSession);
+ const remove=(overrides={},token=deletionAdmin)=>call('/api/admin/users/delete',{method:'POST',token,data:{id:trial.user.id,phone:trialPhone,confirm:true,password:ownerPassword,...overrides}});
+ assert.equal((await remove({},deletedSession)).status,403);
+ assert.equal((await remove({},'')).status,401);
+ assert.equal((await remove({confirm:false})).status,400);
+ assert.equal((await remove({password:'wrong-admin-password'})).status,403);
+ assert.equal((await remove({id:ownerId,phone:ownerPhone})).status,404);
+ assert.equal((await remove({phone:'09128888888'})).status,409);
+ assert.equal(db.prepare('SELECT count(*) n FROM gp_data WHERE user_id=?').get(trial.user.id).n,2);
+ // Simulate an outstanding invitation; the delete must invalidate it too.
+ db.prepare('INSERT INTO gp_registration_invites VALUES(?,?,?)').run(trialPhone,'unused-test-hash',Date.now()+100000);
+ assert.equal((await remove()).status,200);
+ assert.equal((await remove()).status,404);
+ for(const table of ['gp_identities','gp_data','gp_sessions']){
+  assert.equal(db.prepare('SELECT count(*) n FROM '+table+' WHERE user_id=?').get(trial.user.id).n,0);
+ }
+ assert.equal(db.prepare('SELECT count(*) n FROM gp_registration_invites WHERE phone=?').get(trialPhone).n,0);
+ assert.equal((await call('/api/session',{token:deletedSession})).status,401);
+ assert.equal((await call('/api/session',{token:secondSession})).status,401);
+ assert.equal((await call('/api/data',{method:'PUT',token:deletedSession,data:{bucket:'contacts',value:[],revision:0}})).status,401);
+ assert.equal((await login(trialPhone,trialPassword)).status,401);
+ assert.ok(db.prepare('SELECT 1 FROM gp_identities WHERE user_id=?').get(ownerId));
+ assert.equal(db.prepare("SELECT revision FROM gp_data WHERE user_id=? AND bucket='entries'").get(memberId).revision,4);
+ assert.equal((await settings({inviteEnabled:true,trialDays:30},deletionAdmin)).status,200);
+ const replacementCode=(await invite(trialPhone,deletionAdmin)).result.code;
+ assert.equal((await register(replacementCode)).status,201);
+ const replacement=(await login(trialPhone,trialPassword)).cookie;
+ assert.ok(replacement);
+ const newAccount=(await call('/api/session',{token:replacement})).result;
+ assert.notEqual(newAccount.user.id,trial.user.id);
+ assert.deepEqual(newAccount.data.entries,[]);
+ assert.deepEqual(newAccount.data.contacts,[]);
+ assert.equal((await call('/api/session',{token:secondSession})).status,401);
+ console.log('PASS: confirmed permanent deletion, owner protection, session revocation, other histories preserved and same-number re-registration');
  const imported=openDB(':memory:');
  try{
   importSnapshot(imported,{format:'goldpayamak-d1-v1',tables:{gp_accounts:[],gp_data:[{
